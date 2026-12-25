@@ -77,25 +77,6 @@ Fixes:
 - Fabric and Forge both synchronize build height before client world creation;
   failed/rejected logins cannot leave stale authoritative range state for the
   next connection, including an offline-mode vanilla-server follow-up.
-- Release workflow checks changelog/tag collisions before builds/uploads,
-  validates exact loader artifacts, gates publishing behind tests/live joins,
-  and does not publish merely because a PR merged to master.
-- Development run tasks are loader-explicit (runFabricClient,
-  runForgeClient, runFabricServer, runForgeServer); ambiguous bare runClient /
-  runServer selectors fail with a clear message.
-
-Developer / validation:
-- PR Validate workflow compiles/tests the shared, Fabric and Forge projects.
-- Unit regressions cover the guarded envelope, config overflow/preservation,
-  world-range merging, fail-closed legacy classification, changed-global-config
-  history (including saved Y=37 sections), 64-long heightmap disagreement,
-  raw-edge section handling, and storage.
-- Real-client live-join CI covers: extended server authority, an Endless server
-  with vanilla range against an extended client config, and a genuine Mojang
-  offline-mode vanilla server against an extended Endless client config, on
-  both loaders. The vanilla-server scenario deliberately pre-seeds applied=true
-  with an extended stale range before connection, so the every-connection
-  constructor reset is exercised instead of relying on a fresh JVM baseline.
 
 Known limitations:
 - True heights beyond the guarded packed-Y envelope require replacing position

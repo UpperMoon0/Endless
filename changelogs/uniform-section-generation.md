@@ -12,10 +12,3 @@ owns the decision that a foundation section is uniform and still runs its
 original biome and coral decorators. The factory is not a Minecraft 26.1.2 API;
 that line uses a different paletted-container factory and has no deep Tidal
 Terror adapter yet.
-
-`NativeUniformSectionChecks` compares AIR, WATER, DEEPSLATE and living coral
-against sections filled through native individual writes, exercises section
-codec round trips and verifies mutation isolation. Tidal Terror's native
-fresh/restart fixture invokes these checks alongside its terrain, feature,
-lighting and spawning regressions. Performance evidence is recorded separately
-in the Tidal Terror PR because the improvement is exercised by that generator.

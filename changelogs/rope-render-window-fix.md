@@ -28,17 +28,3 @@ affected section rebuilds and renderer reload. Column unload drops references;
 steady main/shadow render passes visit only global candidates, not every loaded
 block entity across sparse pages. The index belongs to the render manager and is
 discarded with it on renderer/world replacement. Off-thread Embeddium rebuild notifications wait for native render-thread dispatch before mutating either renderer-owned index.
-
-Regression coverage includes culling disabled/enabled, outline-before-draw and
-native identity deduplication, plus a 20,000 ordinary-entity scaling fixture,
-localized/coalesced updates, replacement, unload/rejoin and renderer reload.
-The native Embeddium smoke fixture also checks transformed block-entity lifecycle
-hooks and candidate removal/re-add at each fixture height.
-
-Build: Java 21 runs Gradle; emitted Minecraft code targets Java 17.
-Validation receipts and before/after native images are in the trailer project's
-evidence/revision13-* files. Common suite: 54 passing tests, including five
-distance regression tests. The final clean client artifact also passed a native
-passenger ride from walking Y=304 across Y=320 to Y=336 and Y=512. Native
-framebuffer views confirm the belt and magnet meet the cabin roof at the lower
-and upper stops. Trailer exports are checked separately before delivery.

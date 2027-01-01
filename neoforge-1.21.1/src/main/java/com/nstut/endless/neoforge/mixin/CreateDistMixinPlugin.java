@@ -12,6 +12,16 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".XaeroPixelMixin")) {
+            var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("xaeroworldmap");
+            return map != null && map.getMods().stream().anyMatch(mod ->
+                mod.getModId().equals("xaeroworldmap") && mod.getVersion().toString().equals("1.47.0"));
+        }
+        if (mixinClassName.endsWith(".SableBoundsMixin")) {
+            var sable = net.neoforged.fml.loading.LoadingModList.get().getModFileById("sable");
+            return sable != null && sable.getMods().stream().anyMatch(mod ->
+                mod.getModId().equals("sable") && mod.getVersion().toString().equals("2.0.7"));
+        }
         if (!mixinClassName.endsWith(".Ae2ChunkLoadStateMixin")) return true;
         // Private SavedData layout verified against this exact AE2 artifact.
         var file = net.neoforged.fml.loading.LoadingModList.get().getModFileById("ae2");

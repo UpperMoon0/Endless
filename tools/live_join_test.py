@@ -550,6 +550,30 @@ SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
                          id="ftb-cold-restart", description="Pinned FTB claim, force load and ticket release",
                          server_port=25587))
 LIVE_CASES += (("neoforge-1.21.1", "ftb-cold-restart"),)
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="ae2-cold-restart", description="AE2 drive grid recovery and partition",
+                         server_port=25588))
+LIVE_CASES += (("neoforge-1.21.1", "ae2-cold-restart"),)
+for profile, description, markers in (
+    ("maps-probe", "JourneyMap and Xaero waypoint save and rejoin",
+     ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
+    ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32",)),
+):
+    base = next(s for s in SCENARIOS if s.id == "same-jvm-rejoin-full-envelope")
+    SCENARIOS.append(replace(base, id=profile, description=description,
+                             required_client_markers=base.required_client_markers + markers))
+    LIVE_CASES += (("neoforge-1.21.1", profile),)
+train = next(s for s in SCENARIOS if s.id == "create-train-workflows")
+for lane in (1, 2, 7, 8):
+    scenario = replace(train, id=f"train-restart-{lane}", description="Native train schedule across JVM restart",
+                       required_server_markers=("ENDLESS_TRAIN_CHECKPOINT", "ENDLESS_TRAIN_RESUMED",
+                                                "ENDLESS_CREATE_TRAIN_CASE_PASS"),
+                       required_client_markers=("ENDLESS_TRAIN_RESTART_CLIENT_PASS",))
+    SCENARIOS.append(scenario)
+    LIVE_CASES += tuple((loader, scenario.id) for loader in ("forge-1.20.1", "neoforge-1.21.1"))
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "weather"),
+                         id="weather-compare", description="Nether relog with and without Endless"))
+LIVE_CASES += (("fabric-1.20.1", "weather-compare"),)
 SCENARIO_BY_ID = {scenario.id: scenario for scenario in SCENARIOS}
 
 
@@ -789,6 +813,8 @@ def popen(cmd: list[str], root: Path, env: dict[str, str] | None = None) -> subp
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
         "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
         "bufsize": 1,
     }
     if env is not None:
@@ -1005,7 +1031,13 @@ def prepare_integrated_client(module_dir: Path, module: str, scenario: Scenario)
 
 def scenario_env(scenario: Scenario, cold_phase: str = "") -> dict[str, str]:
     env = dict(os.environ)
+    for key in ("ENDLESS_TRAIN_RESTART", "ENDLESS_TRAIN_LANE", "ENDLESS_WEATHER_PHASE", "ENDLESS_WEATHER_CONTROL"):
+        env.pop(key, None)
     env["ENDLESS_TEST_WEATHER"] = str(scenario.id == "weather").lower()
+    env["ENDLESS_C2_PROBE"] = str(scenario.id == "c2chunk-probe").lower()
+    env["ENDLESS_MAP_PROBE"] = str(scenario.id == "maps-probe").lower()
+    env["ENDLESS_AERO_PROBE"] = "false"
+    env["ENDLESS_TEST_AE2"] = str(scenario.id == "ae2-cold-restart").lower()
     env["ENDLESS_TEST_FTB"] = str(scenario.id == "ftb-cold-restart").lower()
     env["ENDLESS_TEST_EXPECTED_MIN"] = str(scenario.expected["minBuildHeight"])
     env["ENDLESS_TEST_EXPECTED_MAX"] = str(scenario.expected["maxBuildHeight"])
@@ -1116,7 +1148,9 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
     if not scenario.cold_restart or phase not in ("A", "B"):
         raise ValueError("cold-restart evidence requires phase A or B of a cold-restart scenario")
     markers = (f"ENDLESS_COLD_RESTART_PHASE_{phase}_PASS",) + scenario.required_server_markers
-    if scenario.id == "cold-restart":
+    if scenario.id == "ae2-cold-restart":
+        markers += tuple(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}" for y in (160, -1000000, 1000000))
+    if scenario.id in ("cold-restart", "ae2-cold-restart"):
         markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
     if scenario.id == "ftb-cold-restart":
         markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
@@ -1192,8 +1226,21 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     print(f"Preparing {label}: {scenario.description}", flush=True)
     env = scenario_env(scenario, "A" if scenario.cold_restart else "")
 
+    if scenario.id.startswith("train-restart-"):
+        import train_restart
+        train_restart.run(target, int(scenario.id.rsplit("-", 1)[1]))
+        return
+    if scenario.id == "weather-compare":
+        import weather_compare
+        weather_compare.run(True)
+        weather_compare.run(False)
+        return
     if scenario.integrated_rejoin:
         prepare_integrated_client(root / module, module, scenario)
+        if scenario.id == "c2chunk-probe":
+            config = root / module / "run/live-rejoin/client/config/c2chunk.json"
+            config.write_text(json.dumps(dict(enabled=True, version="0.0.6",
+                                              minWorldHeight=-128, maxWorldHeight=384)))
         compile_cmd = command(root, f":{module}:classes")
         subprocess.run(compile_cmd, cwd=root, env=env, check=True, timeout=max(timeout, 600))
         run_integrated_rejoin(root, target, module, scenario, timeout, env)

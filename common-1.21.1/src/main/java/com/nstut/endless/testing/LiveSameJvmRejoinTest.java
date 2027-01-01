@@ -48,6 +48,9 @@ public final class LiveSameJvmRejoinTest {
     public static final String SAVE_MARKER = "ENDLESS_SAME_JVM_FIRST_SAVE_PASS";
 
     private static final String WORLD_ID = "endless-same-jvm-rejoin";
+    // The C2 test profile fixes its generated terrain to [-128,384).
+    private static final boolean C2 = Boolean.getBoolean("endless.sameJvmRejoinTest.c2");
+    private static final int FRESH_SECTIONS = C2 ? 32 : 24;
     private static final int TARGET_Y = Integer.getInteger("endless.sameJvmRejoinTest.targetY", 1_000_000);
     private static final boolean LEGACY_LAYOUT = Boolean.parseBoolean(
         System.getProperty("endless.sameJvmRejoinTest.legacyLayout", "true"));
@@ -193,8 +196,10 @@ public final class LiveSameJvmRejoinTest {
                 // converting the save metadata to a legacy wide dense layout.
                 level.getChunk(0, 0);
                 denseCanary = captureDenseCanary(level);
-                require(level.getSectionsCount() == 24,
-                    "bootstrap world must start from the fresh v0.5 vanilla dense core, got " + level.getSectionsCount());
+                if (C2) require(level.getMinBuildHeight() == -128 && level.getMaxBuildHeight() == 384,
+                    "C2 generated terrain bounds were not applied");
+                require(level.getSectionsCount() == FRESH_SECTIONS,
+                    "bootstrap world must start from the configured dense core, got " + level.getSectionsCount());
                 server.saveEverything(false, true, true);
                 bootstrapSaveComplete = true;
             });
@@ -278,13 +283,14 @@ public final class LiveSameJvmRejoinTest {
                 ServerPlayer player = requirePlayer(server, playerUuid);
                 ServerLevel level = player.serverLevel();
                 require(!level.isOutsideBuildHeight(TARGET_Y), "target is outside logical build range");
-                int expectedDenseSections = LEGACY_LAYOUT ? 254 : 24;
+                int expectedDenseSections = LEGACY_LAYOUT ? 254 : FRESH_SECTIONS;
                 require(level.getSectionsCount() == expectedDenseSections,
                     "unexpected dense core section count: expected=" + expectedDenseSections
                         + " actual=" + level.getSectionsCount() + " legacy=" + LEGACY_LAYOUT);
                 require(level.getChunk(0, 0).getSections().length == expectedDenseSections,
                     "target chunk dense section count mismatch: expected=" + expectedDenseSections
                         + " actual=" + level.getChunk(0, 0).getSections().length + " legacy=" + LEGACY_LAYOUT);
+                if (C2) System.out.println("ENDLESS_C2_LAYOUT_PASS sections=" + expectedDenseSections);
                 verifyDenseCanary(level, LEGACY_LAYOUT ? "migrated pre-placement" : "fresh pre-placement");
                 require(EndlessHeights.isOutsideDenseBuildHeight(TARGET_Y),
                     "target must exercise sparse storage, not the dense core");
@@ -366,6 +372,16 @@ public final class LiveSameJvmRejoinTest {
         setStage(Stage.WAIT_PLACEMENT);
     }
 
+    private static void waypoints(boolean create) {
+        if (!Boolean.getBoolean("endless.test.waypoints")) return;
+        try {
+            Class.forName("com.nstut.endless.testing.MapWaypoints")
+                .getMethod("check", boolean.class).invoke(null, create);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Waypoint check failed", e);
+        }
+    }
+
     private static void waitForPlacement(Minecraft mc) {
         if (mc.level == null || mc.player == null) {
             requireStageWithin(mc, 600, "client disconnected before sparse edit acknowledgement");
@@ -385,6 +401,7 @@ public final class LiveSameJvmRejoinTest {
             fail(mc, "placement", " integrated server disappeared");
             return;
         }
+        waypoints(true);
         System.out.println(PLACEMENT_MARKER + " target=" + TARGET + " mode=serverSparseEdit server=true clientSynced=true");
         if (!saveTaskQueued) {
             saveTaskQueued = true;
@@ -562,6 +579,7 @@ public final class LiveSameJvmRejoinTest {
         done = true;
         stage = Stage.DONE;
         System.out.println("ENDLESS_SAME_JVM_DENSE_CHUNK_PASS targetChunk=0,0 densePreserved=true viewArea=true renderGraph=true");
+        waypoints(false);
         System.out.println(PASS_MARKER + " target=" + TARGET
             + " serverPersisted=true clientResynced=true blockEntitiesCompiled=true denseChunkPreserved=true sameJvm=true");
         System.out.flush();

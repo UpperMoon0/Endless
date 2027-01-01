@@ -126,34 +126,8 @@ public final class LiveJoinTest {
         }
     }
 
-    private static int weatherStage;
-    private static void checkWeather(Minecraft mc) {
-        if (mc.level == null || mc.player == null || weatherStage > 4) return;
-        var pos = mc.player.blockPosition();
-        // ClientLevel.hasChunk is unconditional. Wait for the actual biome
-        // packet instead of checking the placeholder plains biome during travel.
-        if (mc.level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) == null) return;
-        if (weatherStage == 0 || weatherStage == 4) {
-            if (mc.level.dimension() == Level.OVERWORLD && mc.level.isRainingAt(pos)) {
-                if (++weatherStage == 5) System.out.println("ENDLESS_WEATHER_CLIENT_PASS");
-            }
-            return;
-        }
-        int expectedY = weatherStage == 1 ? 96 : weatherStage == 2 ? 160 : 512;
-        if (mc.level.dimension() != Level.NETHER || pos.getY() != expectedY) return;
-        var biome = mc.level.getBiome(pos).value();
-        if (biome.hasPrecipitation() || mc.level.isRainingAt(pos)) {
-            System.out.println(FAIL_MARKER + " unexpected precipitation at " + pos
-                + " biome=" + mc.level.getBiome(pos) + " rainLevel=" + mc.level.getRainLevel(1));
-            weatherStage = 6;
-            return;
-        }
-        System.out.println("ENDLESS_DRY_NETHER y=" + expectedY + " rainLevel=" + mc.level.getRainLevel(1));
-        weatherStage++;
-    }
-
     public static boolean tick() {
-        if (isArmed() && preLoginChecked && Boolean.getBoolean("endless.test.weather")) checkWeather(Minecraft.getInstance());
+        if (isArmed() && preLoginChecked && Boolean.getBoolean("endless.test.weather")) LiveWeatherClient.checkWeather(Minecraft.getInstance());
         if (isArmed() && preLoginChecked) LiveCreatePlayerWorkflowClientTest.tick(Minecraft.getInstance());
         if (isArmed() && preLoginChecked) LiveCreateTrainClientTest.tick(Minecraft.getInstance());
         if (isArmed() && preLoginChecked) LiveCreateSurvivalClientTest.tick(Minecraft.getInstance());

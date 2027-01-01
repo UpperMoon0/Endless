@@ -19,6 +19,12 @@ public final class LiveCreateTrainClientTest {
         try {
             var entity = mc.player.getVehicle();
             if (++ticks % 200 == 0) System.out.println("ENDLESS_CREATE_TRAIN_CLIENT_WAIT vehicle=" + entity + " player=" + mc.player.position() + " passed=" + passed);
+            if (entity == null && "B".equals(LiveCreateTrainServerTest.RESTART)
+                    && passed.size() == 1 && acknowledged != null) {
+                System.out.println("ENDLESS_TRAIN_RESTART_CLIENT_PASS");
+                done = true;
+                return;
+            }
             if (entity == null && passed.size() == LiveCreateTrainServerTest.HEIGHTS.length && acknowledged != null) { done = true; System.out.println("ENDLESS_CREATE_TRAIN_CLIENT_PASS cases=9"); return; }
             if (entity == null || !entity.getClass().getSimpleName().equals("CarriageContraptionEntity")) return;
             if (!entity.getUUID().equals(vehicle)) { vehicle = entity.getUUID(); first = entity.position(); }

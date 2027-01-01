@@ -27,9 +27,23 @@ class VerificationPolicyTest(unittest.TestCase):
             self.assertIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["cold-restart"], phase))
             self.assertNotIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["create-cold-restart"], phase))
 
+    def test_optional_mod_lanes_are_isolated(self):
+        flags = {"maps-probe": "ENDLESS_MAP_PROBE", "c2chunk-probe": "ENDLESS_C2_PROBE",
+                 "ae2-cold-restart": "ENDLESS_TEST_AE2", "ftb-cold-restart": "ENDLESS_TEST_FTB"}
+        for scenario in live.SCENARIOS:
+            env = live.scenario_env(scenario)
+            for name, flag in flags.items():
+                self.assertEqual(str(scenario.id == name).lower(), env[flag])
+        for name in flags:
+            self.assertEqual(["neoforge-1.21.1"], [t for t, case in live.LIVE_CASES if case == name])
+        for phase in ("A", "B"):
+            required = live.cold_restart_server_markers(live.SCENARIO_BY_ID["ae2-cold-restart"], phase)
+            for y in (160, -1000000, 1000000):
+                self.assertIn(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}", required)
+
     def test_unique_matrix(self):
         self.assertEqual(len(live.SCENARIOS), len({s.id for s in live.SCENARIOS}))
-        self.assertEqual(47, len(live.LIVE_CASES))
+        self.assertEqual(59, len(live.LIVE_CASES))
         self.assertEqual(len(live.LIVE_CASES), len(set(live.LIVE_CASES)))
 
     def test_native_create_gameplay_groups_require_outputs_on_pinned_loaders(self):

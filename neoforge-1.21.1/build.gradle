@@ -229,6 +229,7 @@ if (project.hasProperty('mapTest')) {
 
 // Separate characterization launches. Never add these mods to the normal runs.
 if (System.getenv('ENDLESS_C2_PROBE') == 'true') {
+    neoForge.runs.sameJvmRejoinTestClient.systemProperty 'endless.sameJvmRejoinTest.c2', 'true'
     dependencies { runtimeOnly('maven.modrinth:c2chunk:ZdLwT2sT') { transitive = false } }
 }
 if (System.getenv('ENDLESS_AERO_PROBE') == 'true') {
@@ -236,4 +237,23 @@ if (System.getenv('ENDLESS_AERO_PROBE') == 'true') {
         runtimeOnly('maven.modrinth:create-aeronautics:44pLdPGg') { transitive = false }
         runtimeOnly('maven.modrinth:sable:vmXpTRHT') { transitive = false }
     }
+}
+
+if (System.getenv('ENDLESS_TEST_AE2') == 'true') {
+    sourceSets.main.java.srcDir 'src/ae2Test/java'
+    dependencies {
+        implementation('maven.modrinth:ae2:7Ac6mXbf') { transitive = false }
+        runtimeOnly('maven.modrinth:guideme:QeYKsstN') { transitive = false }
+    }
+    neoForge.runs.liveJoinTestServer.systemProperty 'endless.test.ae2Grid', 'true'
+}
+
+if (System.getenv('ENDLESS_MAP_PROBE') == 'true') {
+    sourceSets.main.java.srcDir 'src/mapTest/java'
+    dependencies {
+        implementation('maven.modrinth:xaeros-minimap:irjR7dHk') { transitive = false }
+        implementation('maven.modrinth:xaeros-world-map:SnQ4SoDe') { transitive = false }
+        implementation('maven.modrinth:journeymap:Gd0iKn8F') { transitive = false }
+    }
+    neoForge.runs.sameJvmRejoinTestClient.systemProperty 'endless.test.waypoints', 'true'
 }

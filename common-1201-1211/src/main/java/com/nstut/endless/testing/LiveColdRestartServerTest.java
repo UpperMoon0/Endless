@@ -149,6 +149,7 @@ public final class LiveColdRestartServerTest {
     private static final List<BlockPos> HOPPERS = List.of(
         new BlockPos(2052, 160, 2052), new BlockPos(2052, -1_000_000, 2052),
         new BlockPos(2052, 1_000_000, 2052));
+    private static int gridStart = -1;
     private static int started = -1;
     private static boolean released;
     private static boolean ticketDone;
@@ -179,6 +180,13 @@ public final class LiveColdRestartServerTest {
         require(level.players().stream().noneMatch(p -> p.distanceToSqr(2052, p.getY(), 2052) < 1024 * 1024),
             "player too close to isolate remote ticket");
         if (!level.getChunkSource().isPositionTicking(REMOTE_KEY)) return false;
+        if (Boolean.getBoolean("endless.test.ae2Grid")) {
+            var check = Class.forName("com.nstut.endless.testing.AeGrid")
+                .getMethod("tick", ServerLevel.class, BlockPos.class, String.class, int.class);
+            if (gridStart < 0) gridStart = ticks;
+            for (BlockPos pos : HOPPERS) check.invoke(null, level, pos.south(6), phase, ticks - gridStart);
+            if (ticks - gridStart < 120) return false;
+        }
         if (started < 0) {
             started = ticks;
             for (BlockPos pos : HOPPERS) {

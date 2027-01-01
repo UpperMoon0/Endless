@@ -71,6 +71,7 @@ public final class EndlessNeoForge {
 
     private void serverTick(ServerTickEvent.Post event) {
         VerticalNetworkBridge.tickServer(event.getServer());
+        if (Boolean.getBoolean("endless.test.aeronautics")) AeronauticsTest.tick(event.getServer().overworld());
     }
 
     private void chunkUnload(ChunkEvent.Unload event) {

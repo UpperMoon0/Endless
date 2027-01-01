@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "endless_weather_control",
+  "version": "1.0.0",
+  "entrypoints": {
+    "server": ["com.nstut.weather.ControlServer"],
+    "client": ["com.nstut.weather.ControlClient"]
+  }
+}

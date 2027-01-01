@@ -23,7 +23,10 @@ import net.minecraft.world.level.block.state.properties.Property;
 public final class LiveCreateTrainServerTest {
     public static final String PROPERTY = "endless.liveCreateTrains";
     public static final int[] HEIGHTS = {64, -65, 319, -513, 511, -2049, 2047, -1_000_449, 1_000_447};
-    private static int lane, step, ticks;
+    static final String RESTART = System.getenv("ENDLESS_TRAIN_RESTART");
+    private static int lane = RESTART == null ? 0 : Integer.parseInt(System.getenv("ENDLESS_TRAIN_LANE"));
+    private static int step, ticks;
+    private static Entity rider;
     private static boolean done;
     private static Object train;
     private static Entity carriage;
@@ -38,7 +41,41 @@ public final class LiveCreateTrainServerTest {
         try {
             require(++ticks < 800, "native train timed out lane=" + lane + " step=" + step);
             if (ticks % 100 == 0 && train != null) System.out.println("ENDLESS_CREATE_TRAIN_SERVER_WAIT lane=" + lane + " step=" + step + " position=" + carriage.position() + " speed=" + field(train, "speed") + " station=" + call(train, "getCurrentStation") + " destination=" + call(level.getBlockEntity(destination().east(3)), "getStation") + " button=" + level.getBlockState(destination().east(2).above(3)));
-            if (step == 0) {
+            if (step == 0 && "B".equals(RESTART)) {
+                Object manager = Class.forName("com.simibubi.create.Create").getField("RAILWAYS").get(null);
+                Map<?, ?> trains = (Map<?, ?>) field(manager, "trains");
+                require(trains.size() == 1, "expected one persisted train, got " + trains.keySet());
+                Object restored = trains.values().iterator().next();
+                var cars = (List<?>) field(restored, "carriages");
+                require(cars.size() == 1, "carriage count changed");
+                carriage = (Entity) call(cars.get(0), "anyAvailableEntity");
+                if (carriage == null || ticks < 20) return;
+                // A network disconnect dismounts players. The non-player passenger must
+                // still be aboard before the returned player can take the free seat.
+                var riders = carriage.getPassengers().stream()
+                    .filter(e -> e instanceof net.minecraft.world.entity.animal.Pig).toList();
+                require(riders.size() == 1, "persisted train passenger count=" + riders.size());
+                rider = riders.get(0);
+                require(player.distanceToSqr(carriage) < 36, "player rejoined away from carriage");
+                if (player.getVehicle() == null)
+                    carriage.getClass().getMethod("addSittingPassenger", Entity.class, int.class).invoke(carriage, player, 0);
+                require(player.getVehicle() == carriage, "player unable to reboard");
+                train = restored;
+                Object runtime = field(train, "runtime");
+                require(field(runtime, "schedule") != null && (boolean) field(runtime, "paused"),
+                    "native schedule was not saved paused");
+                require((boolean) call(train, "hasForwardConductor"), "missing recovered conductor");
+                departure = carriage.position();
+                require(Math.abs(departure.y - HEIGHTS[lane]) < 4, "carriage height drifted on restart");
+                step = 8; ticks = 0;
+            } else if (step == 8) {
+                if (ticks < 40 || !level.getBlockState(origin().east(3).above(3)).getValue(BlockStateProperties.POWERED)) return;
+                Object runtime = field(train, "runtime");
+                fieldObject(runtime, "paused").setBoolean(runtime, false);
+                System.out.println("ENDLESS_TRAIN_RESUMED y=" + HEIGHTS[lane] + " passenger=" + player.getUUID()
+                    + " train=" + field(train, "id") + " rider=" + rider.getUUID());
+                step = 3; ticks = 0;
+            } else if (step == 0) {
                 level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, server);
                 for (Entity mob : level.getAllEntities()) if (mob instanceof net.minecraft.world.entity.Mob) mob.discard();
                 for (int z = 2; z <= 9; z++) level.setChunkForced(5, z, true);
@@ -77,6 +114,7 @@ public final class LiveCreateTrainServerTest {
                 level.setBlock(frame.north().above(), block("controls").setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH), 18);
                 level.setBlock(frame.above(), value(block("blaze_burner"), "blaze", "smouldering"), 18);
                 level.setBlock(frame.east().above(), block("red_seat"), 18);
+                if (RESTART != null) level.setBlock(frame.east().south().above(), block("blue_seat"), 18);
                 level.setBlock(frame.south().above(), Blocks.CHEST.defaultBlockState(), 18);
                 ((ChestBlockEntity) level.getBlockEntity(frame.south().above())).setItem(0, new ItemStack(Items.DIAMOND, 7));
                 Object manager = Class.forName("com.simibubi.create.Create").getField("RAILWAYS").get(null);
@@ -90,9 +128,19 @@ public final class LiveCreateTrainServerTest {
                 carriage = (Entity) call(car, "anyAvailableEntity");
                 if (carriage == null) { require(ticks < 100, "native carriage missing after normal world initialization"); return; }
                 require(carriage.isAlive(), "native carriage died during initialization");
-                Object contraption = call(carriage, "getContraption"); require(((List<?>) call(contraption, "getSeats")).size() == 1, "train passenger seat missing");
+                Object contraption = call(carriage, "getContraption"); require(((List<?>) call(contraption, "getSeats")).size() == (RESTART == null ? 1 : 2), "train passenger seat missing");
                 carriage.getClass().getMethod("addSittingPassenger", Entity.class, int.class).invoke(carriage, player, 0);
                 require(player.getVehicle() == carriage, "survival train passenger failed to mount");
+                if ("A".equals(RESTART)) {
+                    var pig = new net.minecraft.world.entity.animal.Pig(net.minecraft.world.entity.EntityType.PIG, level);
+                    pig.setNoAi(true);
+                    pig.setPersistenceRequired();
+                    pig.setPos(carriage.position());
+                    require(level.addFreshEntity(pig), "could not spawn passenger");
+                    carriage.getClass().getMethod("addSittingPassenger", Entity.class, int.class).invoke(carriage, pig, 1);
+                    require(pig.getVehicle() == carriage, "could not seat passenger");
+                    rider = pig;
+                }
                 departure = carriage.position(); step = 2; ticks = 0;
             } else if (step == 2 && ticks >= 40) {
                 // Departure waits for a real client use request after the native
@@ -110,8 +158,17 @@ public final class LiveCreateTrainServerTest {
                 Object schedule = Class.forName("com.simibubi.create.content.trains.schedule.Schedule").getConstructor().newInstance();
                 @SuppressWarnings("unchecked") List<Object> entries = (List<Object>) field(schedule, "entries"); entries.add(entry); fieldObject(schedule, "cyclic").setBoolean(schedule, false);
                 Object runtime = field(train, "runtime"); runtime.getClass().getMethod("setSchedule", schedule.getClass(), boolean.class).invoke(runtime, schedule, false);
+                if ("A".equals(RESTART)) {
+                    fieldObject(runtime, "paused").setBoolean(runtime, true);
+                    require(server.saveEverything(true, true, true), "train checkpoint failed");
+                    done = true;
+                    System.out.println("ENDLESS_TRAIN_CHECKPOINT y=" + HEIGHTS[lane] + " passenger=" + player.getUUID()
+                        + " train=" + field(train, "id") + " rider=" + rider.getUUID());
+                    return;
+                }
                 step = 3; ticks = 0;
             } else if (step == 3) {
+                if (RESTART != null) require(rider.getVehicle() == carriage && rider.isAlive(), "persisted passenger lost");
                 require(player.getVehicle() == carriage && carriage.isAlive(), "train lost its survival passenger during travel");
                 require(Math.abs(carriage.getY() - HEIGHTS[lane]) < 4 && Math.abs(player.getY()-carriage.getY()) < 6, "train/passenger height changed during native travel");
                 require(!(boolean) field(train, "derailed"), "native scheduled train derailed");
@@ -137,6 +194,7 @@ public final class LiveCreateTrainServerTest {
             } else if (step == 5 && ticks >= 40) {
                 require(call(level.getBlockEntity(signal()), "getState").toString().equals("GREEN"), "native signal did not clear after train disassembly");
                 System.out.println("ENDLESS_CREATE_TRAIN_CASE_PASS y=" + HEIGHTS[lane] + " nativeAssembly=true conductorSchedule=true passengerRide=true nativeArrival=true signalOccupiedAndClear=true exactDiamonds=7 nativeDisassembly=true nativePostboxRoute=true mailEmeralds=7 wrongAddressControl=true");
+                if ("B".equals(RESTART)) { done = true; return; }
                 if (++lane == HEIGHTS.length) { done = true; System.out.println("ENDLESS_CREATE_TRAIN_SERVER_PASS cases=9"); }
                 else { step = ticks = 0; train = null; carriage = null; }
             }

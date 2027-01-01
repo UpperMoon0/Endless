@@ -6,11 +6,13 @@
   "plugin": "com.nstut.endless.neoforge.mixin.CreateDistMixinPlugin",
   "mixins": [
     "compat.Ae2ChunkLoadStateMixin",
+    "compat.SableBoundsMixin",
     "compat.CreateBlockHelperMixin",
     "compat.CreateSymmetryMirrorDistMixin",
     "compat.CreateMinecartAttachmentMixin"
   ],
   "client": [
+    "compat.XaeroPixelMixin",
     "NeoForgeBlockStatePredictionHandlerMixin"
   ],
   "injectors": {

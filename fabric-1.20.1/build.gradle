@@ -22,6 +22,7 @@ loom {
             client()
             runDir("run/live-join/client")
             vmArg "-Xmx2G"
+            if (System.getenv("ENDLESS_TEST_WEATHER") == "true") programArgs "--username", "EndlessWeather"
             property "endless.liveJoinTest", "true"
             property "endless.liveJoinTest.expectedMin", System.getenv('ENDLESS_TEST_EXPECTED_MIN') ?: '-4096'
             property "endless.liveJoinTest.expectedMax", System.getenv('ENDLESS_TEST_EXPECTED_MAX') ?: '4096'
@@ -91,7 +92,7 @@ dependencies {
     if (System.getenv('ENDLESS_TEST_WAYSTONES') == 'true') {
         modRuntimeOnly "curse.maven:balm-fabric-500525:7420614"
         modRuntimeOnly "curse.maven:waystones-245755:7682268"
-    } else {
+    } else if (System.getenv("ENDLESS_TEST_WEATHER") != "true") {
         // Keep Waystones in normal development runs without creating a
         // production dependency. Compatibility CI intentionally stays pinned.
         modRuntimeOnly("net.blay09.mods:balm-fabric:" + rootProject.balm_version_1_20_1) { transitive = false }
@@ -162,6 +163,29 @@ if (project.hasProperty("shaderPreview")) {
                     include "META-INF/jars/antlr4-runtime-*.jar", "META-INF/jars/glsl-transformer-*.jar", "META-INF/jars/jcpp-*.jar"
                 }.files
             }))
+        }
+    }
+}
+
+// A disposable Fabric control with no Endless entrypoints or mixins.
+if (System.getenv('ENDLESS_WEATHER_CONTROL') == 'true') {
+    sourceSets.main.resources.setSrcDirs(['src/weatherControl/resources'])
+    sourceSets.main.java.srcDir 'src/weatherControl/java'
+    tasks.withType(Jar).configureEach {
+        doFirst { throw new GradleException("Weather controls are development launches only") }
+    }
+}
+
+if (System.getenv('ENDLESS_WEATHER_PHASE') in ['A', 'B']) {
+    sourceSets.main.java.srcDir 'src/weatherProbe/java'
+    sourceSets.main.resources.srcDir 'src/weatherProbe/resources'
+    processResources {
+        inputs.property 'weatherProbe', true
+        doLast {
+            def descriptor = new File(destinationDir, 'fabric.mod.json')
+            def json = new groovy.json.JsonSlurper().parse(descriptor)
+            json.mixins = (json.mixins ?: []) + ['weather-probe.mixins.json']
+            descriptor.text = groovy.json.JsonOutput.toJson(json)
         }
     }
 }

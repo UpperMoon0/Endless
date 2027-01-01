@@ -7,6 +7,8 @@ A placement one block beyond either endpoint is rejected. Increasing the limit b
 
 **Remote machines.** A ticking ticket on the horizontal chunk can keep machines running above and below normal build height. We verified hopper transfers and scheduled redstone lamp ticks at Y=160 and +/-1,000,000 with no player nearby, across a dedicated-server restart. The tested tickets were vanilla force-loading on Fabric 1.20.1 and FTB Chunks 2101.1.25 on NeoForge 1.21.1 with the owner online. Removing the last ticket allowed the distant chunk to unload. A saved page alone does not keep a machine running. Other machines, offline-team rules and random ticks have separate requirements.
 
+On NeoForge 1.21.1 with Sable 2.0.7, Endless widens the default craft removal bounds to include your world’s configured build range. Custom values still apply. A craft can be deleted if any part crosses those bounds. Back up your world before testing addon combinations.
+
 See [the compatibility results](TESTING.md#compatibility-investigations) for map height limits, AE2 ticket persistence and unverified combinations.
 
 CurseForge: https://www.curseforge.com/minecraft/mc-mods/nstut-endless

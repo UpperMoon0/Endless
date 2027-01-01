@@ -27,6 +27,16 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
             return map != null && map.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("xaerominimap") && mod.getVersion().toString().equals("26.6.0"));
         }
+        if (mixinClassName.endsWith(".XaeroMissingHeightMixin")) {
+            var mods = net.neoforged.fml.loading.LoadingModList.get();
+            var world = mods.getModFileById("xaeroworldmap");
+            var mini = mods.getModFileById("xaerominimap");
+            // The two UIs exchange a sentinel. Change it only when both sides are known.
+            return world != null && world.getMods().stream().anyMatch(mod ->
+                mod.getModId().equals("xaeroworldmap") && mod.getVersion().toString().equals("1.47.0"))
+                && (mini == null || mini.getMods().stream().anyMatch(mod ->
+                    mod.getModId().equals("xaerominimap") && mod.getVersion().toString().equals("26.6.0")));
+        }
         if (mixinClassName.endsWith(".XaeroTextureMixin")
                 || mixinClassName.endsWith(".XaeroPixelMixin") || mixinClassName.endsWith(".XaeroArchiveMixin")
                 || mixinClassName.endsWith(".XaeroRoofMixin") || mixinClassName.endsWith(".XaeroLayerMixin")

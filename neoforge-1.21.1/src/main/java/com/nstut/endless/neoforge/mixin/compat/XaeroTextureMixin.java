@@ -33,7 +33,7 @@ public abstract class XaeroTextureMixin {
         // Native removal and reset clear the presence bit. Every subsequent put
         // replaces the correction, including dense overwrites.
         int[][] rows = endless$rows;
-        if (vanilla == 32767 || rows == null || rows[row] == null) return vanilla;
+        if (vanilla == 32767 || vanilla == Integer.MIN_VALUE || rows == null || rows[row] == null) return vanilla;
         int y = rows[row][x];
         return y == 0 ? vanilla : y;
     }

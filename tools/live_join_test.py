@@ -564,7 +564,7 @@ for profile, description, markers in (
      ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_JOURNEY_READY_PASS create=true", "ENDLESS_JOURNEY_READY_PASS create=false",
       "ENDLESS_MAP_ARCHIVE_PASS create=true pixels=256", "ENDLESS_MAP_ARCHIVE_PASS create=false pixels=256",
       "ENDLESS_MAP_TERRAIN_PASS create=true", "ENDLESS_MAP_TERRAIN_PASS create=false",
-      "ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2",
+      "ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2 worldMapY=32767",
       "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
     ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32", "ENDLESS_C2_SEAMS_PASS")),
 ):

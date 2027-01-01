@@ -64,19 +64,20 @@ final class MapArchive {
         }
         texture.removeHeight(1, 0);
         texture.removeTopHeight(1, 0);
-        if (texture.getHeight(1, 0) != 32767 || texture.getTopHeight(1, 0) != 32767)
+        if (texture.getHeight(1, 0) != Integer.MIN_VALUE || texture.getTopHeight(1, 0) != Integer.MIN_VALUE)
             throw new IllegalStateException("Removed cursor survived");
         texture.putHeight(1, 0, 64);
         texture.putTopHeight(1, 0, 65);
         if (texture.getHeight(1, 0) != 64 || texture.getTopHeight(1, 0) != 65)
             throw new IllegalStateException("Dense overwrite left a correction");
         texture.resetHeights();
-        if (texture.getHeight(2, 0) != 32767 || texture.getTopHeight(2, 0) != 32767)
+        if (texture.getHeight(2, 0) != Integer.MIN_VALUE || texture.getTopHeight(2, 0) != Integer.MIN_VALUE)
             throw new IllegalStateException("Reset cursor survived");
         System.out.println("ENDLESS_MAP_ARCHIVE_PASS create=" + create + " pixels=256");
     }
 
     private static int height(int x, int z) {
+        if (x == 15) return 32_763 + z;
         return (x % 3 == 0 ? 64 : x % 3 == 1 ? 1_000_000 : -1_000_000) + z;
     }
 }

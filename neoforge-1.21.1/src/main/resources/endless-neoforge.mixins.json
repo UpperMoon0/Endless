@@ -26,6 +26,7 @@
     "compat.XaeroLayerMixin",
     "compat.XaeroPixelMixin",
     "compat.XaeroTextureMixin",
+    "compat.XaeroMissingHeightMixin",
     "compat.XaeroArchiveMixin",
     "NeoForgeBlockStatePredictionHandlerMixin"
   ],

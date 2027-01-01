@@ -10,19 +10,22 @@ import xaero.common.minimap.waypoints.Waypoint;
 
 public final class MapWaypoints {
     private static int step;
-    private static final int[] DESTINATIONS = {1_000_000, -1_000_000, 1_000_000, -1_000_000};
+    private static final int[] DESTINATIONS = {1_000_000, -1_000_000, 1_000_000, -1_000_000, 32_767};
 
     /** Use the same actions as the two waypoint lists, with their persisted records. */
     public static boolean travel() throws Exception {
         var mc = net.minecraft.client.Minecraft.getInstance();
         if (step > 0 && Math.abs(mc.player.getY() - DESTINATIONS[step - 1]) > 2) return false;
         if (step == DESTINATIONS.length) {
-            System.out.println("ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2");
+            System.out.println("ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2 worldMapY=32767");
             return true;
         }
         var name = "Endless" + DESTINATIONS[step];
         System.out.println("ENDLESS_MAP_TRAVEL step=" + step + " destination=" + name);
-        if (step < 2) {
+        if (step == 4) {
+            var processor = xaero.map.WorldMapSession.getCurrentSession().getMapProcessor();
+            new xaero.map.teleport.MapTeleporter().teleport(null, processor.getMapWorld(), 0, 32_767, 0, null);
+        } else if (step < 2) {
             var session = BuiltInHudModules.MINIMAP.getCurrentSession();
             var world = session.getWorldManager().getCurrentWorld();
             var point = StreamSupport.stream(world.getCurrentWaypointSet().getWaypoints().spliterator(), false)
@@ -42,6 +45,12 @@ public final class MapWaypoints {
     }
 
     public static void check(boolean create) throws Exception {
+        // Load the context-menu actions too. Some client classes only resolve on the first right click.
+        for (String type : new String[]{"xaero.map.gui.GuiMap", "xaero.map.gui.GuiMap$4", "xaero.map.gui.GuiMap$5",
+                "xaero.map.gui.GuiMap$6", "xaero.map.gui.GuiMap$10", "xaero.map.mods.SupportXaeroMinimap",
+                "xaero.common.gui.GuiAddWaypoint", "xaero.map.file.worldsave.WorldDataReader",
+                "xaero.map.region.texture.BranchRegionTexture", "xaero.map.region.MapPixel"})
+            Class.forName(type, false, MapWaypoints.class.getClassLoader());
         MapTerrain.check();
         MapArchive.check(create);
         System.out.println("ENDLESS_MAP_TERRAIN_PASS create=" + create);

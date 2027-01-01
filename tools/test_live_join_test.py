@@ -27,6 +27,10 @@ class VerificationPolicyTest(unittest.TestCase):
             self.assertIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["cold-restart"], phase))
             self.assertNotIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["create-cold-restart"], phase))
 
+    def test_ae2_requires_a_client_terminal_sync(self):
+        scenario = live.SCENARIO_BY_ID["ae2-cold-restart"]
+        self.assertIn("ENDLESS_AE2_TERMINAL_PASS y=1000000 emeralds=17", scenario.required_client_markers)
+
     def test_optional_mod_lanes_are_isolated(self):
         flags = {"maps-probe": "ENDLESS_MAP_PROBE", "c2chunk-probe": "ENDLESS_C2_PROBE",
                  "ae2-cold-restart": "ENDLESS_TEST_AE2", "ftb-cold-restart": "ENDLESS_TEST_FTB"}
@@ -43,7 +47,7 @@ class VerificationPolicyTest(unittest.TestCase):
 
     def test_unique_matrix(self):
         self.assertEqual(len(live.SCENARIOS), len({s.id for s in live.SCENARIOS}))
-        self.assertEqual(59, len(live.LIVE_CASES))
+        self.assertEqual(61, len(live.LIVE_CASES))
         self.assertEqual(len(live.LIVE_CASES), len(set(live.LIVE_CASES)))
 
     def test_native_create_gameplay_groups_require_outputs_on_pinned_loaders(self):

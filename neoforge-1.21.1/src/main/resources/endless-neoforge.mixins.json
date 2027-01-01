@@ -5,7 +5,9 @@
   "minVersion": "0.8",
   "plugin": "com.nstut.endless.neoforge.mixin.CreateDistMixinPlugin",
   "mixins": [
+    "ShutdownUnloadsMixin",
     "compat.Ae2ChunkLoadStateMixin",
+    "compat.Ae2MenuMixin",
     "compat.SableBoundsMixin",
     "compat.CreateBlockHelperMixin",
     "compat.CreateSymmetryMirrorDistMixin",
@@ -13,6 +15,7 @@
   ],
   "client": [
     "compat.XaeroPixelMixin",
+    "compat.XaeroArchiveMixin",
     "NeoForgeBlockStatePredictionHandlerMixin"
   ],
   "injectors": {

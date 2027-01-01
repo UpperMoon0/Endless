@@ -30,7 +30,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /** NeoForge 1.21.1 bootstrap. */
 @Mod(Endless.MOD_ID)
 public final class EndlessNeoForge {
-    private static final int PROTOCOL = 7;
+    // Only peers with the same AE2 locator codec may exchange expanded menu positions.
+    private static int heightProtocol() {
+        return net.neoforged.fml.ModList.get().getModContainerById("ae2")
+            .filter(mod -> mod.getModInfo().getVersion().toString().equals("19.2.20")).isPresent() ? 8 : 7;
+    }
 
     public EndlessNeoForge(IEventBus modBus) {
         Endless.init();
@@ -59,9 +63,26 @@ public final class EndlessNeoForge {
             VerticalPagePayload::handle);
     }
 
+    private static int[] c2TerrainBounds() {
+        var c2 = net.neoforged.fml.ModList.get().getModContainerById("c2chunk");
+        if (c2.isEmpty() || !c2.get().getModInfo().getVersion().toString().equals("0.0.6")) return null;
+        try {
+            var type = Class.forName("com.example.c2chunk.config.CubicConfig");
+            Object cfg = type.getField("instance").get(null);
+            if (!type.getField("enabled").getBoolean(cfg)) return null;
+            boolean floor = type.getField("generateBedrockFloor").getBoolean(cfg);
+            int min = type.getField(floor ? "bedrockFloorY" : "minWorldHeight").getInt(cfg);
+            int max = type.getField("maxWorldHeight").getInt(cfg);
+            if (min == -64 && max == 320) return null;
+            return new int[]{min, max};
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot determine C2Chunk terrain bounds", e);
+        }
+    }
+
     private void serverAboutToStart(ServerAboutToStartEvent event) {
         Endless.serverInit();
-        EndlessHeights.loadPersistedRange(event.getServer());
+        EndlessHeights.loadPersistedRange(event.getServer(), c2TerrainBounds());
         EndlessLogicalHeights.activate();
     }
 
@@ -117,7 +138,7 @@ public final class EndlessNeoForge {
                 EndlessHeights.getMinBuildHeight(), EndlessHeights.getMaxBuildHeight(),
                 EndlessHeights.getDenseMinBuildHeight(), EndlessHeights.getDenseMaxBuildHeight(),
                 EndlessLogicalHeights.MIN_BUILD_HEIGHT, EndlessLogicalHeights.MAX_BUILD_HEIGHT,
-                PROTOCOL);
+                heightProtocol());
         }
 
         static HeightSyncPayload read(FriendlyByteBuf buf) {
@@ -143,7 +164,7 @@ public final class EndlessNeoForge {
 
         static void handle(HeightSyncPayload payload, IPayloadContext context) {
             context.enqueueWork(() -> {
-                if (payload.protocol != PROTOCOL
+                if (payload.protocol != heightProtocol()
                     || payload.envelopeMin != EndlessLogicalHeights.MIN_BUILD_HEIGHT
                     || payload.envelopeMax != EndlessLogicalHeights.MAX_BUILD_HEIGHT) {
                     throw new IllegalStateException("Server uses an incompatible Endless height protocol");
@@ -151,7 +172,7 @@ public final class EndlessNeoForge {
                 EndlessHeights.applyEffective(
                     payload.logicalMin, payload.logicalMax, payload.denseMin, payload.denseMax);
                 EndlessLogicalHeights.activate();
-            }).thenRun(() -> context.reply(new HeightAckPayload(PROTOCOL)));
+            }).thenRun(() -> context.reply(new HeightAckPayload(heightProtocol())));
         }
     }
 
@@ -168,7 +189,7 @@ public final class EndlessNeoForge {
         }
 
         static void handle(HeightAckPayload payload, IPayloadContext context) {
-            if (payload.protocol != PROTOCOL) {
+            if (payload.protocol != heightProtocol()) {
                 context.disconnect(net.minecraft.network.chat.Component.literal(
                     "Client uses an incompatible Endless height protocol."));
                 return;

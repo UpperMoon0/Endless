@@ -290,7 +290,16 @@ public final class LiveSameJvmRejoinTest {
                 require(level.getChunk(0, 0).getSections().length == expectedDenseSections,
                     "target chunk dense section count mismatch: expected=" + expectedDenseSections
                         + " actual=" + level.getChunk(0, 0).getSections().length + " legacy=" + LEGACY_LAYOUT);
-                if (C2) System.out.println("ENDLESS_C2_LAYOUT_PASS sections=" + expectedDenseSections);
+                if (C2) {
+                    require(EndlessHeights.getDenseMinBuildHeight() == -128 && EndlessHeights.getDenseMaxBuildHeight() == 384,
+                        "storage and generator disagree on C2Chunk terrain");
+                    for (int y : new int[]{-129, -128, -65, 320, 383, 384}) {
+                        var edge = new BlockPos(10, y, 10);
+                        level.setBlockAndUpdate(edge, Blocks.GOLD_BLOCK.defaultBlockState());
+                        require(level.getBlockState(edge).is(Blocks.GOLD_BLOCK), "C2Chunk seam write failed " + edge);
+                    }
+                    System.out.println("ENDLESS_C2_LAYOUT_PASS sections=" + expectedDenseSections);
+                }
                 verifyDenseCanary(level, LEGACY_LAYOUT ? "migrated pre-placement" : "fresh pre-placement");
                 require(EndlessHeights.isOutsideDenseBuildHeight(TARGET_Y),
                     "target must exercise sparse storage, not the dense core");
@@ -492,6 +501,12 @@ public final class LiveSameJvmRejoinTest {
             rejoinCheckQueued = true;
             serverTask(server, "verifyReopenedServerState", () -> {
                 ServerPlayer player = requirePlayer(server, playerUuid);
+                if (C2) {
+                    for (int y : new int[]{-129, -128, -65, 320, 383, 384})
+                        require(player.serverLevel().getBlockState(new BlockPos(10, y, 10)).is(Blocks.GOLD_BLOCK),
+                            "lost C2Chunk seam on reopen y=" + y);
+                    System.out.println("ENDLESS_C2_SEAMS_PASS");
+                }
                 require(player.serverLevel().getBlockState(TARGET).is(Blocks.STONE),
                     "saved sparse block is missing on reopened integrated server");
                 for (BlockEntityFixture fixture : BLOCK_ENTITY_FIXTURES) {

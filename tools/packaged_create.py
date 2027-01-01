@@ -63,7 +63,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("loader", choices=("neo", "forge"))
     parser.add_argument("--aeronautics", action="store_true")
+    parser.add_argument("--airborne", action="store_true")
     args = parser.parse_args()
+    if args.airborne:
+        args.aeronautics = True
     neo = args.loader == "neo"
     if os.name != "nt" or (args.aeronautics and not neo):
         parser.error("Requires Windows and a matching loader")
@@ -95,30 +98,42 @@ def main():
     lib = base / "server/libraries"
     flags, = lib.rglob("win_args.txt")
     shutil.copytree(lib, server / "libraries")
+    for phase in (("A", "B") if args.airborne else ("",)):
+        launch(args, base, run, profile, server, client, scenario, mc, mods, flags, phase)
+
+
+def launch(args, base, run, profile, server, client, scenario, mc, mods, flags, phase):
     properties = ["-Xmx3072m", "-Dendless.liveJoinCreateTest=true", "-Dendless.liveJoinHighYTest=true"]
     if args.aeronautics:
         properties.append("-Dendless.test.aeronautics=true")
         scenario = live.replace(scenario, required_server_markers=(
             *scenario.required_server_markers, "ENDLESS_AERO_ASSEMBLY_PASS disassembled=true cargo=7"))
-    client_flags = [*properties, "-Dendless.liveJoinTest=true", "-Dendless.liveJoinTest.highY=true",
+    if phase:
+        properties = ["-Xmx3072m", "-Dendless.test.aeronautics=true", "-Dendless.test.airborne=" + phase]
+        scenario = live.replace(scenario,
+            required_server_markers=(("ENDLESS_AERO_CHECKPOINT",) if phase == "A" else
+                                     ("ENDLESS_AERO_RELOADED", "ENDLESS_AERO_ASSEMBLY_PASS")),
+            required_client_markers=("ENDLESS_AERO_CLIENT_POSE",))
+    client_flags = [*properties, "-Dendless.liveJoinTest=true", "-Dendless.liveJoinTest.highY=" + str(not phase).lower(),
                     "-Dendless.liveJoinTest.expectedMin=-1048576", "-Dendless.liveJoinTest.expectedMax=1048576",
                     *client_args(base / "client", client, mc, profile, scenario)]
     (client / "client.args").write_text("\n".join(json.dumps(flag.replace(chr(92), "/")) for flag in client_flags))
     print("Testing", mods, run, flush=True)
     proc = live.popen(["java", *properties, "@" + str(flags), "nogui"], server)
-    output = live.OutputPump(proc, "server", run / "server.log")
+    output = live.OutputPump(proc, "server", run / f"server{phase}.log")
     game = None
     try:
         if output.wait_for(live.SERVER_READY_MARKERS, 180, fail_markers=live.SERVER_FATAL_MARKERS) is None:
             raise RuntimeError("Packaged server did not start")
         game, log = live.launch_graphical_client(["java", "@client.args"], client, dict(os.environ),
-                                                  "client", run / "client.log")
+                                                  "client", run / f"client{phase}.log")
         result = live.wait_for_live_join_outcome(log, output, 180, profile)
         if not result or live.PASS_MARKER not in result:
             raise RuntimeError(f"Packaged client failed: {result}")
         live.wait_for_session_completion(log, output, 120, profile,
                                          scenario.required_server_markers, scenario.required_client_markers)
-        print("ENDLESS_PACKAGED_CREATE_PASS", profile, "aeronautics=", args.aeronautics)
+        print("ENDLESS_PACKAGED_PHASE_PASS" if phase else "ENDLESS_PACKAGED_CREATE_PASS",
+              profile, "aeronautics=", args.aeronautics, phase)
     finally:
         if game is not None:
             live.stop_tree(game)

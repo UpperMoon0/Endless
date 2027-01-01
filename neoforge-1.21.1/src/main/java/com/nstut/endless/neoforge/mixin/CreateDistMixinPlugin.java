@@ -12,7 +12,7 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".XaeroPixelMixin")) {
+        if (mixinClassName.endsWith(".XaeroPixelMixin") || mixinClassName.endsWith(".XaeroArchiveMixin")) {
             var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("xaeroworldmap");
             return map != null && map.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("xaeroworldmap") && mod.getVersion().toString().equals("1.47.0"));
@@ -22,8 +22,13 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
             return sable != null && sable.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("sable") && mod.getVersion().toString().equals("2.0.7"));
         }
-        if (!mixinClassName.endsWith(".Ae2ChunkLoadStateMixin")) return true;
-        // Private SavedData layout verified against this exact AE2 artifact.
+        if (!mixinClassName.endsWith(".Ae2ChunkLoadStateMixin")
+                && !mixinClassName.endsWith(".Ae2MenuMixin")) return true;
+        return supportsAe2();
+    }
+
+    public static boolean supportsAe2() {
+        // Private menu and SavedData layouts verified against this exact AE2 artifact.
         var file = net.neoforged.fml.loading.LoadingModList.get().getModFileById("ae2");
         return file != null && file.getMods().stream().anyMatch(mod ->
             mod.getModId().equals("ae2") && mod.getVersion().toString().equals("19.2.20"));

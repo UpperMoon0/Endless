@@ -98,7 +98,7 @@ dependencies {
     // remains dependency-free.
     runtimeOnly("net.blay09.mods:balm-neoforge:" + rootProject.balm_version_neoforge_1_21_1) { transitive = false }
     runtimeOnly("net.blay09.mods:waystones-neoforge:" + rootProject.waystones_version_neoforge_1_21_1) { transitive = false }
-    if (System.getenv('ENDLESS_TEST_CREATE') == 'true') {
+    if (System.getenv('ENDLESS_TEST_CREATE') == 'true' || System.getenv('ENDLESS_ACTIVE_CREATE') == 'true') {
         runtimeOnly("com.simibubi.create:create-1.21.1:6.0.11-312") { transitive = false }
         runtimeOnly("com.tterrag.registrate:Registrate:MC1.21-1.3.0+67") { transitive = false }
         runtimeOnly("net.createmod.ponder:ponder-neoforge:1.0.85+mc1.21.1") { transitive = false }

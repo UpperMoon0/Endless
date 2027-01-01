@@ -6,12 +6,16 @@ import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
+import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEItemKey;
+import net.minecraft.world.item.Items;
 
 public final class AeGrid {
     private AeGrid() {}
 
     public static void tick(ServerLevel level, BlockPos pos, String phase, int age) {
+        if (pos.getY() == 160) terminal(level, phase, age);
         BlockPos bridge = pos.east();
         BlockPos drivePos = pos.east(2);
         if (age == 0 && phase.equals("A")) {
@@ -32,13 +36,71 @@ public final class AeGrid {
                 || drive.isPowered() != connected || !drive.getBlockPos().equals(drivePos))
             throw new IllegalStateException("AE2 grid state mismatch at " + drivePos + " age=" + age);
         var inv = drive.getInternalInventory();
-        if (!ItemStack.matches(inv.getStackInSlot(0), AEItems.ITEM_CELL_1K.stack()))
+        if (!inv.getStackInSlot(0).is(AEItems.ITEM_CELL_1K.stack().getItem()) || inv.getStackInSlot(0).getCount() != 1)
             throw new IllegalStateException("AE2 cell changed at " + drivePos);
         for (int i = 1; i < inv.size(); i++) {
             if (!inv.getStackInSlot(i).isEmpty()) throw new IllegalStateException("Duplicated cell at " + drivePos);
         }
+        var storage = source.getGrid().getStorageService().getInventory();
+        var key = AEItemKey.of(Items.DIAMOND);
+        var actor = IActionSource.empty();
+        // Different amounts distinguish cross-page aliases from an intact grid.
+        long count = pos.getY() < 0 ? 11 : pos.getY() > 320 ? 13 : 7;
+        boolean seed = age == 40 && phase.equals("A");
+        long expected = connected && !seed ? count : 0;
+        if (storage.extract(key, 64, Actionable.SIMULATE, actor) != expected)
+            throw new IllegalStateException("Incorrect grid contents at " + drivePos + " age=" + age);
+        if (seed && storage.insert(key, count, Actionable.MODULATE, actor) != count)
+            throw new IllegalStateException("Grid rejected items at " + drivePos);
+        if (age == 120 && phase.equals("B")
+                && (storage.extract(key, 64, Actionable.MODULATE, actor) != count
+                    || storage.extract(key, 64, Actionable.SIMULATE, actor) != 0))
+            throw new IllegalStateException("Incorrect extraction after restart at " + drivePos);
         if (age == 40) level.removeBlock(bridge, false);
         if (age == 80) level.setBlockAndUpdate(bridge, AEBlocks.ENERGY_ACCEPTOR.block().defaultBlockState());
         if (age == 120) System.out.println("ENDLESS_AE2_GRID_PASS phase=" + phase + " y=" + pos.getY());
+    }
+
+    private static void terminal(ServerLevel level, String phase, int age) {
+        var player = level.players().getFirst();
+        var pos = new BlockPos(10, 1_000_000, 10);
+        var side = net.minecraft.core.Direction.WEST;
+        if (age == 0) {
+            level.setBlockAndUpdate(pos.west(2).below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+            player.teleportTo(8.5, pos.getY(), 10.5);
+        }
+        if (age == 25) {
+            if (!level.getChunkSource().isPositionTicking(net.minecraft.world.level.ChunkPos.asLong(pos)))
+                throw new IllegalStateException("Terminal chunk not ticking at " + player.position());
+            if (phase.equals("A")) {
+                level.setBlockAndUpdate(pos.east(2), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+                level.setBlockAndUpdate(pos.east(), AEBlocks.DRIVE.block().defaultBlockState());
+                var drive = (DriveBlockEntity) level.getBlockEntity(pos.east());
+                drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+                drive.setChanged();
+                appeng.api.parts.PartHelper.setPart(level, pos, null, player,
+                    appeng.core.definitions.AEParts.GLASS_CABLE.item(appeng.api.util.AEColor.TRANSPARENT));
+                appeng.api.parts.PartHelper.setPart(level, pos, side, player, appeng.core.definitions.AEParts.TERMINAL.get());
+            }
+        }
+        if (age == 65) {
+            var drive = (DriveBlockEntity) level.getBlockEntity(pos.east());
+            var storage = drive.getMainNode().getNode().getGrid().getStorageService().getInventory();
+            var key = AEItemKey.of(Items.EMERALD);
+            var actor = IActionSource.empty();
+            if (phase.equals("A") && storage.insert(key, 17, Actionable.MODULATE, actor) != 17)
+                throw new IllegalStateException("Could not seed terminal");
+            if (storage.extract(key, 64, Actionable.SIMULATE, actor) != 17)
+                throw new IllegalStateException("Terminal storage mismatch");
+            var part = (appeng.parts.reporting.ItemTerminalPart) appeng.api.parts.PartHelper.getPart(level, pos, side);
+            if (!appeng.menu.MenuOpener.open(part.getMenuType(player), player,
+                    appeng.menu.locator.MenuLocators.forPart(part)))
+                throw new IllegalStateException("Terminal refused to open");
+        }
+        if (age == 110) {
+            if (!(player.containerMenu instanceof appeng.menu.me.common.MEStorageMenu))
+                throw new IllegalStateException("Terminal closed unexpectedly");
+            player.closeContainer();
+        }
     }
 }

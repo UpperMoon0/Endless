@@ -552,12 +552,13 @@ SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
 LIVE_CASES += (("neoforge-1.21.1", "ftb-cold-restart"),)
 SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
                          id="ae2-cold-restart", description="AE2 drive grid recovery and partition",
-                         server_port=25588))
+                         required_client_markers=("ENDLESS_AE2_TERMINAL_PASS y=1000000 emeralds=17",),
+                         server_port=25592))
 LIVE_CASES += (("neoforge-1.21.1", "ae2-cold-restart"),)
 for profile, description, markers in (
     ("maps-probe", "JourneyMap and Xaero waypoint save and rejoin",
      ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
-    ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32",)),
+    ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32", "ENDLESS_C2_SEAMS_PASS")),
 ):
     base = next(s for s in SCENARIOS if s.id == "same-jvm-rejoin-full-envelope")
     SCENARIOS.append(replace(base, id=profile, description=description,
@@ -574,6 +575,9 @@ for lane in (1, 2, 7, 8):
 SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "weather"),
                          id="weather-compare", description="Nether relog with and without Endless"))
 LIVE_CASES += (("fabric-1.20.1", "weather-compare"),)
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="active-bearing", description="Moving bearing ticket eviction and restart", server_port=25591))
+LIVE_CASES += (("forge-1.20.1", "active-bearing"), ("neoforge-1.21.1", "active-bearing"))
 SCENARIO_BY_ID = {scenario.id: scenario for scenario in SCENARIOS}
 
 
@@ -1033,6 +1037,7 @@ def scenario_env(scenario: Scenario, cold_phase: str = "") -> dict[str, str]:
     env = dict(os.environ)
     for key in ("ENDLESS_TRAIN_RESTART", "ENDLESS_TRAIN_LANE", "ENDLESS_WEATHER_PHASE", "ENDLESS_WEATHER_CONTROL"):
         env.pop(key, None)
+    env["ENDLESS_ACTIVE_CREATE"] = str(scenario.id == "active-bearing").lower()
     env["ENDLESS_TEST_WEATHER"] = str(scenario.id == "weather").lower()
     env["ENDLESS_C2_PROBE"] = str(scenario.id == "c2chunk-probe").lower()
     env["ENDLESS_MAP_PROBE"] = str(scenario.id == "maps-probe").lower()
@@ -1150,7 +1155,9 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
     markers = (f"ENDLESS_COLD_RESTART_PHASE_{phase}_PASS",) + scenario.required_server_markers
     if scenario.id == "ae2-cold-restart":
         markers += tuple(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}" for y in (160, -1000000, 1000000))
-    if scenario.id in ("cold-restart", "ae2-cold-restart"):
+    if scenario.id == "active-bearing":
+        markers += ("ENDLESS_ACTIVE_BEARING_PASS restart=" + str(phase == "B").lower() + " variants=4",)
+    if scenario.id in ("cold-restart", "ae2-cold-restart", "active-bearing"):
         markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
     if scenario.id == "ftb-cold-restart":
         markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
@@ -1275,12 +1282,12 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     # from a virgin server/client directory just like ordinary live scenarios.
     phase_a_markers = cold_restart_server_markers(scenario, "A")
     try:
-        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers)
+        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers, scenario.required_client_markers)
     except TransientPreLoginFailure as first_error:
         print(f"{label}/phase-A: transient pre-login transport failure; retrying once: {first_error}", flush=True)
         prepare_server(root / module, scenario)
         prepare_client(root / module, module, scenario)
-        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers)
+        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers, scenario.required_client_markers)
 
     if scenario.create:
         verify_missing_allocator_rejected(root, target, module, scenario, timeout)
@@ -1292,11 +1299,11 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     phase_b_env = scenario_env(scenario, "B")
     phase_b_markers = cold_restart_server_markers(scenario, "B")
     try:
-        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers)
+        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers, scenario.required_client_markers)
     except TransientPreLoginFailure as first_error:
         print(f"{label}/phase-B: transient pre-login transport failure; retrying once: {first_error}", flush=True)
         prepare_client(root / module, module, scenario)
-        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers)
+        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers, scenario.required_client_markers)
 
 
 def run_scenario(root: Path, target: str, module: str, scenario: Scenario, timeout: int) -> None:

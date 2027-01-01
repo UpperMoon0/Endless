@@ -26,6 +26,26 @@ public final class EndlessNeoForgeClient {
     @SubscribeEvent
     public static void endRenderFrame(RenderFrameEvent.Post event) { EmbeddiumFrameClock.endFrame(); }
 
+    private static boolean observedAirborne;
+
+    @SubscribeEvent
+    public static void checkAirborne(RenderFrameEvent.Post event) throws ReflectiveOperationException {
+        if (observedAirborne || System.getProperty("endless.test.airborne") == null) return;
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        var container = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer")
+            .getMethod("getContainer", net.minecraft.client.multiplayer.ClientLevel.class).invoke(null, mc.level);
+        if (container == null) return;
+        for (Object craft : (java.util.List<?>) container.getClass().getMethod("getAllSubLevels").invoke(container)) {
+            Object pose = craft.getClass().getMethod("renderPose").invoke(craft);
+            var pos = (org.joml.Vector3dc) pose.getClass().getMethod("position").invoke(pose);
+            if (Math.abs(pos.y() - 1_000_000) < 128 && craft.getClass().getMethod("getRenderData").invoke(craft) != null) {
+                observedAirborne = true;
+                System.out.println("ENDLESS_AERO_CLIENT_POSE y=" + pos.y());
+            }
+        }
+    }
+
     static void applyVerticalPage(VerticalPageSnapshot snapshot) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || !EndlessLogicalHeights.isActive()) return;

@@ -133,15 +133,33 @@ public final class EndlessHeights {
      * discard signed-byte Anvil sections on the next save.
      */
     public static void loadPersistedRange(MinecraftServer server) {
+        loadPersistedRange(server, null);
+    }
+
+    /** The terrain generator owns the dense layout. Never silently migrate a saved
+     * sparse page into a different generated terrain range on addon installation. */
+    public static void loadPersistedRange(MinecraftServer server, int[] terrain) {
         EndlessConfig.BuildHeightConfig cfg = normalizedFileConfig();
         int logicalMin = cfg.getMinBuildHeight();
         int logicalMax = cfg.getMaxBuildHeight();
         int[] candidateDense = denseRangeForLogical(logicalMin, logicalMax);
         int[] savedDense = readSavedRange(server);
+        if (terrain != null) {
+            validateDenseRange(terrain[0], terrain[1]);
+            if (savedDense != null && !java.util.Arrays.equals(terrain, savedDense)) {
+                throw new IllegalStateException("C2Chunk terrain bounds differ from the saved Endless layout. "
+                    + "Restore the original configuration before reopening this world.");
+            }
+            candidateDense = terrain;
+        }
         int[] dense;
 
         if (savedDense == null) {
             dense = classifyUnpersistedWorld(server, cfg, candidateDense);
+            if (terrain != null && !java.util.Arrays.equals(terrain, dense)) {
+                throw migrationFailure("legacy sections extend beyond the configured C2Chunk terrain. "
+                    + "Restore the original terrain layout before opening this world.", null);
+            }
         } else {
             dense = mergeRange(savedDense[0], savedDense[1], candidateDense[0], candidateDense[1]);
             if (savedDense[0] < candidateDense[0] || savedDense[1] > candidateDense[1]) {

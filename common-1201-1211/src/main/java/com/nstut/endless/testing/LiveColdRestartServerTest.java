@@ -160,7 +160,7 @@ public final class LiveColdRestartServerTest {
             .getMethod("check", ServerLevel.class, BlockPos.class, String.class).invoke(null, level, pos, operation);
     }
 
-    private static boolean remoteTicketReady(ServerLevel level, String phase) throws ReflectiveOperationException {
+    private static boolean remoteTicketReady(ServerLevel level, String phase) throws Exception {
         boolean modTicket = Boolean.getBoolean("endless.test.ftb");
         if (ticketDone) return true;
         boolean restart = phase.equalsIgnoreCase("B");
@@ -175,6 +175,8 @@ public final class LiveColdRestartServerTest {
             if (ticks == 10) ftb(level, HOPPERS.get(0), restart ? "reload" : "claim");
         } else {
             if (ticks == 10 && !restart) level.setChunkForced(REMOTE, REMOTE, true);
+            if (Boolean.parseBoolean(System.getenv("ENDLESS_ACTIVE_CREATE"))
+                    && !LiveCreateMovingRestartTest.awaitActive(level, restart)) return false;
             require(level.getForcedChunks().contains(REMOTE_KEY), "remote ticket missing in " + phase);
         }
         require(level.players().stream().noneMatch(p -> p.distanceToSqr(2052, p.getY(), 2052) < 1024 * 1024),

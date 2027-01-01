@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 public final class LiveCreateClientSyncTest {
     private static final float[] SPEEDS = {16, -32, 0, 64};
     private static final List<BlockEntity> SHAFTS = new ArrayList<>();
+    private static final List<BlockEntity> ELEVATORS = new ArrayList<>();
     private static Object visualization;
     private static java.lang.reflect.Method renderOrigin;
     private static Object visualManager;
@@ -61,6 +62,8 @@ public final class LiveCreateClientSyncTest {
             for (BlockEntity shaft : SHAFTS)
                 minecraft.level.setBlock(shaft.getBlockPos(), Blocks.AIR.defaultBlockState(), 18);
             done = true;
+            verifyElevators();
+            System.out.println("ENDLESS_ELEVATOR_VISUAL_PASS count=" + ELEVATORS.size());
             System.out.println("ENDLESS_FLYWHEEL_LIGHT_POSITION_PASS shafts=" + SHAFTS.size());
             System.out.println("ENDLESS_CREATE_ROTATION_SYNC_PASS shafts=" + SHAFTS.size()
                 + " stages=start,reverse,stop,restart denseBoundary=true positiveAndNegativeSparse=true");
@@ -95,6 +98,18 @@ public final class LiveCreateClientSyncTest {
         Block shaftBlock = BuiltInRegistries.BLOCK.stream()
             .filter(block -> BuiltInRegistries.BLOCK.getKey(block).toString().equals("create:shaft"))
             .findFirst().orElseThrow(() -> new IllegalStateException("Create shaft missing"));
+        Block pulley = BuiltInRegistries.BLOCK.stream()
+            .filter(block -> BuiltInRegistries.BLOCK.getKey(block).toString().equals("create:elevator_pulley"))
+            .findFirst().orElseThrow();
+        for (int y : new int[]{320, 1_000_000, -1_000_000}) {
+            var pos = new BlockPos(13, y, 10);
+            if (!minecraft.level.getBlockState(pos).isAir()) throw new IllegalStateException("Occupied " + pos);
+            minecraft.level.setBlock(pos, pulley.defaultBlockState(), 18);
+            var elevator = minecraft.level.getBlockEntity(pos);
+            if (elevator == null) throw new IllegalStateException("Missing elevator " + pos);
+            ELEVATORS.add(elevator);
+            visualManager.getClass().getMethod("queueAdd", Object.class).invoke(visualManager, elevator);
+        }
         int[] bottoms = {207, 1_000_207, -1_000_407};
         for (int line = 0; line < bottoms.length; line++) {
             for (int offset = 0; offset < 200; offset++) {
@@ -109,6 +124,29 @@ public final class LiveCreateClientSyncTest {
                 // Create the initial stopped visual. Never queue an update here:
                 // subsequent refreshes must come from the native packet callback.
                 visualManager.getClass().getMethod("queueAdd", Object.class).invoke(visualManager, shaft);
+            }
+        }
+    }
+
+    private static void verifyElevators() throws ReflectiveOperationException {
+        for (var elevator : ELEVATORS) {
+            var visual = visuals.get(elevator);
+            var pos = elevator.getBlockPos();
+            if (visual == null || (long) field(visual, "topSection") != net.minecraft.core.SectionPos.of(pos).asLong())
+                throw new IllegalStateException("Missing or aliased elevator at " + pos);
+            var sections = visual.getClass().getDeclaredMethod("getLightSections", float.class);
+            sections.setAccessible(true);
+            try {
+                for (int offset : new int[]{0, 1, 15, 16, 33}) {
+                    var captured = (java.util.Set<?>) sections.invoke(visual, (float) offset);
+                    for (int dy = 0; dy <= offset; dy++) {
+                        var section = net.minecraft.core.SectionPos.of(pos.below(dy));
+                        if (!captured.contains(section.asLong()))
+                            throw new IllegalStateException("Elevator " + pos + " offset=" + offset + " missing light section " + section);
+                    }
+                }
+            } finally {
+                sections.invoke(visual, field(visual, "lastOffset"));
             }
         }
     }
@@ -143,7 +181,7 @@ public final class LiveCreateClientSyncTest {
         return null;
     }
 
-    private static Object field(Object object, String name) throws ReflectiveOperationException {
+    static Object field(Object object, String name) throws ReflectiveOperationException {
         for (Class<?> type = object.getClass(); type != null; type = type.getSuperclass()) {
             try {
                 Field field = type.getDeclaredField(name);

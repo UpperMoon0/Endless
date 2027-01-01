@@ -15,7 +15,17 @@
   ],
   "client": [
     "compat.JourneyWaypointMixin",
+    "compat.JourneyCaveMixin",
+    "compat.JourneyChunkAccessor",
+    "compat.JourneySurfaceMixin",
+    "compat.JourneyBlockMixin",
+    "compat.JourneySliceMixin",
+    "compat.XaeroRoofMixin",
+    "compat.XaeroMiniMixin",
+    "compat.XaeroWriterMixin",
+    "compat.XaeroLayerMixin",
     "compat.XaeroPixelMixin",
+    "compat.XaeroTextureMixin",
     "compat.XaeroArchiveMixin",
     "NeoForgeBlockStatePredictionHandlerMixin"
   ],

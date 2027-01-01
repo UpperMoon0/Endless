@@ -21,7 +21,7 @@ class SuiteTest(unittest.TestCase):
         self.assertLessEqual(max(l["units"] for l in lanes), 36)
         self.assertLessEqual(sum(len({c[0] for c in l["live"]} |
                                     {r["target"] for r in l["render"]}) for l in lanes), 9)
-        for count in (0, 77):
+        for count in (0, len(live.LIVE_CASES) + len(ci.RENDERERS) + 1):
             with self.assertRaises(ValueError):
                 ci.plan(count)
 

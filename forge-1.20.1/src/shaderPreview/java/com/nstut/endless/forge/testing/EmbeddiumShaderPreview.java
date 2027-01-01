@@ -26,6 +26,8 @@ import java.util.concurrent.CompletableFuture;
 /** Development-only copy-world fixture using the same framebuffer path as Tidal Terror. */
 @Mod.EventBusSubscriber(modid = "endless", value = Dist.CLIENT)
 public final class EmbeddiumShaderPreview {
+    private static final com.nstut.endless.testing.renderer.PreviewRejoin REJOIN =
+        new com.nstut.endless.testing.renderer.PreviewRejoin();
     private static final Minecraft MC = Minecraft.getInstance();
     private static final boolean ARMED = Boolean.getBoolean("endless.shaderPreview")
         || Files.isRegularFile(MC.gameDirectory.toPath().resolve("endless-preview-request.json"));
@@ -89,6 +91,7 @@ public final class EmbeddiumShaderPreview {
                         new WorldOptions(0x5EEDL, true, false), WorldPresets::createNormalWorldDimensions);
                 } else MC.createWorldOpenFlows().loadLevel(null, world);
             }
+            if (REJOIN.waiting(MC)) return;
             if (MC.level == null || MC.player == null || MC.getSingleplayerServer() == null) return;
             if (MC.screen != null) MC.setScreen(null);
             if (!prepared) {
@@ -146,6 +149,8 @@ public final class EmbeddiumShaderPreview {
                 MC.stop();
                 return;
             }
+            if (cameraAt == 0 && shots.get(index).getAsJsonObject().get("name").getAsString().equals("fixture-return")
+                    && REJOIN.start(MC, request.get("world").getAsString())) return;
             if (cameraAt == 0) {
                 JsonObject shot = shots.get(index).getAsJsonObject();
                 Vec3 eye = vector(shot.getAsJsonArray("eye"));
@@ -294,6 +299,12 @@ public final class EmbeddiumShaderPreview {
             }
             Map<String, Object> record = new LinkedHashMap<>();
             record.put("file", shot.get("name").getAsString() + ".png");
+            if (shot.get("name").getAsString().equals("fixture-return")) {
+                if (!REJOIN.resumed() || !(MC.level.getBlockEntity(new BlockPos(66, 321, 67))
+                        instanceof net.minecraft.world.level.block.entity.ChestBlockEntity))
+                    throw new IllegalStateException("Sparse chest missing after native renderer rejoin");
+                record.put("sameJvmRejoin", true);
+            }
             record.put("dimension", MC.level.dimension().location().toString());
             record.put("managerLifecycle", lifecycleVerified ? "old manager/cache replaced; workers stopped; GPU resources released" : "not requested");
             record.put("camera", eye.toString()); record.put("shadersActive", shaders); record.put("shaderPack", pack);

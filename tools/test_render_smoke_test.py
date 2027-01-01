@@ -49,6 +49,17 @@ class RenderSmokeTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'Vertical LOD GPU'):
             smoke.validate(self.root,self.request,False)
 
+    def test_return_capture_requires_reopened_world(self):
+        self.record.update(file='fixture-return.png', fixtureY=320)
+        self.request = {'shots': [{'name': 'fixture-return'}]}
+        (self.root / self.record['file']).write_bytes(b'fixture')
+        self.write()
+        with self.assertRaisesRegex(RuntimeError, 'native renderer world rejoin'):
+            smoke.validate(self.root, self.request, False)
+        self.record['sameJvmRejoin'] = True
+        self.write()
+        self.assertEqual(1, len(smoke.validate(self.root, self.request, False)))
+
     def test_requires_global_renderer_lifecycle_receipt(self):
         self.record['nativeRegressionMeasurements'].pop('globalRendererLifecycle')
         self.write()

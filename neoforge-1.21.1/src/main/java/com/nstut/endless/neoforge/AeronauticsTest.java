@@ -30,6 +30,9 @@ final class AeronauticsTest {
     private static int step;
     private static int ticks;
     private static int waiting;
+    private static int negativeSamples;
+    private static int stableSamples;
+    private static double lastAltitude = Double.NaN;
     private static boolean done;
 
     private static void verify(ServerLevel level, BlockPos pos) {
@@ -37,7 +40,8 @@ final class AeronauticsTest {
                 || barrel.countItem(Items.EMERALD) != 7
                 || !level.getBlockState(pos.east()).is(BuiltInRegistries.BLOCK.get(
                     ResourceLocation.parse("aeronautics:wooden_propeller")))) {
-            throw new IllegalStateException("Lost craft blocks or cargo at " + pos);
+            throw new IllegalStateException("Lost craft blocks or cargo at " + pos + " barrel=" + level.getBlockState(pos)
+                + " propeller=" + level.getBlockState(pos.east()) + " seat=" + level.getBlockState(pos.west()));
         }
     }
 
@@ -82,6 +86,11 @@ final class AeronauticsTest {
                 physics.getMethod("resetVelocity", body).invoke(pipeline, craft);
                 if (level.players().isEmpty() || ++ticks < 60) return;
             }
+            if (craft == null && !level.getChunkSource().isPositionTicking(new net.minecraft.world.level.ChunkPos(START).toLong())) {
+                // Create discovers glue through the entity index. Wait for the spawn column to tick.
+                ticks = 0;
+                return;
+            }
             var player = level.players().getFirst();
             if (craft == null) {
                 var propeller = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("aeronautics:wooden_propeller")).orElseThrow();
@@ -98,6 +107,8 @@ final class AeronauticsTest {
                 var glue = Class.forName("com.simibubi.create.content.contraptions.glue.SuperGlueEntity")
                     .getConstructor(Level.class, AABB.class).newInstance(level, new AABB(PHASE.isEmpty() ? START : START.west()).expandTowards(PHASE.isEmpty() ? 1 : 2, 0, 0));
                 if (!level.addFreshEntity((Entity) glue)) throw new IllegalStateException("Glue rejected");
+                if (!level.getEntitiesOfClass(Entity.class, new AABB(START)).contains(glue))
+                    throw new IllegalStateException("Glue missing from the entity index");
                 var result = assembly.getMethod("assembleFromSingleBlock", Level.class, BlockPos.class,
                     BlockPos.class, boolean.class, boolean.class).invoke(null, level, START.below(), START, true, true);
                 craft = result.getClass().getMethod("subLevel").invoke(result);
@@ -131,7 +142,22 @@ final class AeronauticsTest {
                 if (step == 1 && pos.y() <= 320 || step == 3 && pos.y() >= -64)
                     throw new IllegalStateException("Did not cross terrain seam " + pos);
             }
-            if (step > 0 && (PHASE.isEmpty() || step >= 4) && Math.abs(pos.y() - HEIGHTS[step - 1]) > 2)
+            if (!PHASE.isEmpty() && step == 4) {
+                if (Math.abs(pos.y() + 1_000_000) > 10) throw new IllegalStateException("Negative pose " + pos);
+                physics.getMethod("resetVelocity", body).invoke(pipeline, craft);
+                if (++negativeSamples < 8) return;
+                for (var tile : BlockPos.betweenClosed(START.offset(-4, -1, -4), START.offset(4, -1, 4)))
+                    level.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+            }
+            if (!PHASE.isEmpty() && step == HEIGHTS.length) {
+                if (pos.y() < 159 || pos.y() > 165) throw new IllegalStateException("Missed landing pad " + pos);
+                stableSamples = Math.abs(lastAltitude - pos.y()) < 0.025 && Math.abs(pos.y() - 160) < 1
+                    ? stableSamples + 1 : 0;
+                lastAltitude = pos.y();
+                if (stableSamples < 4) return;
+                System.out.println("ENDLESS_AERO_LANDED y=" + pos.y() + " seated=true");
+            }
+            if (step > 0 && (PHASE.isEmpty() || step == HEIGHTS.length) && Math.abs(pos.y() - HEIGHTS[step - 1]) > 2)
                 throw new IllegalStateException("Craft drifted to " + pos + " step=" + step);
             if (step == HEIGHTS.length) {
                 if (!PHASE.isEmpty()) player.stopRiding();
@@ -146,6 +172,7 @@ final class AeronauticsTest {
             physics.getMethod("resetVelocity", body).invoke(pipeline, craft);
             boolean crossing = !PHASE.isEmpty() && (step == 0 || step == 2);
             double target = crossing ? (step == 0 ? 318 : -62) : HEIGHTS[step];
+            if (!PHASE.isEmpty() && step == 4) target = 164;
             physics.getMethod("teleport", body, Vector3dc.class, Quaterniondc.class)
                 .invoke(pipeline, craft, new Vector3d(pos.x(), target, pos.z()), new Quaterniond());
             if (crossing) physics.getMethod("addLinearAndAngularVelocity", body, Vector3dc.class, Vector3dc.class)

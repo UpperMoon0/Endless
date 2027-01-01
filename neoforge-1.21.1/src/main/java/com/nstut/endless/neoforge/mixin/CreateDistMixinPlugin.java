@@ -12,12 +12,25 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".JourneyWaypointMixin")) {
+        if (mixinClassName.endsWith(".JourneySurfaceMixin")
+                || mixinClassName.endsWith(".JourneyChunkAccessor")
+                || mixinClassName.endsWith(".JourneyWaypointMixin")
+                || mixinClassName.endsWith(".JourneyBlockMixin")
+                || mixinClassName.endsWith(".JourneySliceMixin")
+                || mixinClassName.endsWith(".JourneyCaveMixin")) {
             var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("journeymap");
             return map != null && map.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("journeymap") && mod.getVersion().toString().equals("1.21.1-6.0.12"));
         }
-        if (mixinClassName.endsWith(".XaeroPixelMixin") || mixinClassName.endsWith(".XaeroArchiveMixin")) {
+        if (mixinClassName.endsWith(".XaeroMiniMixin")) {
+            var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("xaerominimap");
+            return map != null && map.getMods().stream().anyMatch(mod ->
+                mod.getModId().equals("xaerominimap") && mod.getVersion().toString().equals("26.6.0"));
+        }
+        if (mixinClassName.endsWith(".XaeroTextureMixin")
+                || mixinClassName.endsWith(".XaeroPixelMixin") || mixinClassName.endsWith(".XaeroArchiveMixin")
+                || mixinClassName.endsWith(".XaeroRoofMixin") || mixinClassName.endsWith(".XaeroLayerMixin")
+                || mixinClassName.endsWith(".XaeroWriterMixin")) {
             var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("xaeroworldmap");
             return map != null && map.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("xaeroworldmap") && mod.getVersion().toString().equals("1.47.0"));

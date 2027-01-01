@@ -466,7 +466,7 @@ SCENARIOS.append(Scenario(
         marker for marker in SCENARIOS[0].required_server_markers
         if marker != "ENDLESS_WAYSTONES_SPARSE_PASS"
     ) + ("ENDLESS_CREATE_SPARSE_PASS", "ENDLESS_CREATE_KINETIC_PASS", "ENDLESS_CREATE_SURVIVAL_SERVER_PASS"),
-    required_client_markers=SCENARIOS[0].required_client_markers + ("ENDLESS_CREATE_ROTATION_SYNC_PASS", "ENDLESS_FLYWHEEL_LIGHT_POSITION_PASS shafts=600", "ENDLESS_CREATE_SOUND_POSITIONS_PASS", "ENDLESS_CREATE_CLIENT_INTERACTION_PASS", "ENDLESS_CREATE_DESTRUCTION_POSITIONS_PASS", "ENDLESS_CREATE_SURVIVAL_CLIENT_PASS",),
+    required_client_markers=SCENARIOS[0].required_client_markers + ("ENDLESS_CREATE_ROTATION_SYNC_PASS", "ENDLESS_FLYWHEEL_LIGHT_POSITION_PASS shafts=600", "ENDLESS_ELEVATOR_VISUAL_PASS count=3", "ENDLESS_CREATE_SOUND_POSITIONS_PASS", "ENDLESS_CREATE_CLIENT_INTERACTION_PASS", "ENDLESS_CREATE_DESTRUCTION_POSITIONS_PASS", "ENDLESS_CREATE_SURVIVAL_CLIENT_PASS",),
 ))
 
 SCENARIOS.append(Scenario(
@@ -495,7 +495,7 @@ SCENARIOS.append(Scenario(
     server_kind="modded", server_config=MILLION_BUILD_HEIGHT, client_config=VANILLA_BUILD_HEIGHT,
     expected=MILLION_BUILD_HEIGHT, server_port=25586, create=True,
     required_server_markers=("ENDLESS_CREATE_TRAIN_SERVER_PASS",),
-    required_client_markers=("ENDLESS_CREATE_TRAIN_CLIENT_PASS",),
+    required_client_markers=("ENDLESS_CREATE_TRAIN_CLIENT_PASS", "ENDLESS_TRAIN_FRAME_PASS"),
 ))
 
 CREATE_GAMEPLAY_GROUPS = ("Contraptions", "Fluids", "Items", "Misc", "Processing", "Regressions")
@@ -555,9 +555,16 @@ SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
                          required_client_markers=("ENDLESS_AE2_TERMINAL_PASS y=1000000 emeralds=17",),
                          server_port=25592))
 LIVE_CASES += (("neoforge-1.21.1", "ae2-cold-restart"),)
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="c2chunk-cold-restart", description="C2Chunk dedicated terrain recovery and eviction",
+                         server_port=25593))
+LIVE_CASES += (("neoforge-1.21.1", "c2chunk-cold-restart"),)
 for profile, description, markers in (
     ("maps-probe", "JourneyMap and Xaero waypoint save and rejoin",
      ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_JOURNEY_READY_PASS create=true", "ENDLESS_JOURNEY_READY_PASS create=false",
+      "ENDLESS_MAP_ARCHIVE_PASS create=true pixels=256", "ENDLESS_MAP_ARCHIVE_PASS create=false pixels=256",
+      "ENDLESS_MAP_TERRAIN_PASS create=true", "ENDLESS_MAP_TERRAIN_PASS create=false",
+      "ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2",
       "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
     ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32", "ENDLESS_C2_SEAMS_PASS")),
 ):
@@ -997,6 +1004,8 @@ def prepare_server(module_dir: Path, scenario: Scenario) -> None:
     # Scenario A uses an extended server-side range; scenario B writes the
     # vanilla range on purpose. The test asserts the client picks up the
     # server's range despite its own (deliberately disagreeing) config.
+    if scenario.id == "c2chunk-cold-restart":
+        configure_c2(server_dir)
     write_endless_config(server_dir / "config", scenario.server_config)  # type: ignore[arg-type]
 
 
@@ -1008,6 +1017,7 @@ def prepare_client_dir(client_dir: Path, module: str, config: dict, render_dista
         "narrator:0\n"
         "narratorHotkey:false\n"
         "onboardAccessibility:false\n"
+        "pauseOnLostFocus:false\n"
         "skipMultiplayerWarning:true\n"
         f"renderDistance:{render_distance}\n"
         "simulationDistance:5\n"
@@ -1027,10 +1037,18 @@ def prepare_client_dir(client_dir: Path, module: str, config: dict, render_dista
         )
 
 
+def configure_c2(directory: Path) -> None:
+    path = directory / "config/c2chunk.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(enabled=True, version="0.0.6", minWorldHeight=-192, maxWorldHeight=448)))
+
+
 def prepare_client(module_dir: Path, module: str, scenario: Scenario) -> None:
     prepare_client_dir(
         module_dir / "run" / "live-join" / "client", module, scenario.client_config
     )
+    if scenario.id == "c2chunk-cold-restart":
+        configure_c2(module_dir / "run/live-join/client")
 
 
 def prepare_integrated_client(module_dir: Path, module: str, scenario: Scenario) -> None:
@@ -1046,7 +1064,8 @@ def scenario_env(scenario: Scenario, cold_phase: str = "") -> dict[str, str]:
         env.pop(key, None)
     env["ENDLESS_ACTIVE_CREATE"] = str(scenario.id == "active-bearing").lower()
     env["ENDLESS_TEST_WEATHER"] = str(scenario.id == "weather").lower()
-    env["ENDLESS_C2_PROBE"] = str(scenario.id == "c2chunk-probe").lower()
+    env["ENDLESS_C2_PROBE"] = str(scenario.id in ("c2chunk-probe", "c2chunk-cold-restart")).lower()
+    env["ENDLESS_C2_DEDICATED"] = str(scenario.id == "c2chunk-cold-restart").lower()
     env["ENDLESS_MAP_PROBE"] = str(scenario.id == "maps-probe").lower()
     env["ENDLESS_AERO_PROBE"] = "false"
     env["ENDLESS_TEST_AE2"] = str(scenario.id == "ae2-cold-restart").lower()
@@ -1087,6 +1106,7 @@ def run_live_session(
         server = popen(command(root, f":{module}:runLiveJoinTestServer"), root, env=env)
     server_output = OutputPump(server, f"{label}/server", evidence / "server.log")
     client: subprocess.Popen[str] | None = None
+    guest = None
     try:
         if server_output.wait_for(SERVER_READY_MARKERS, timeout, fail_markers=SERVER_FATAL_MARKERS) is None:
             raise RuntimeError(f"{label}: server did not become ready")
@@ -1101,6 +1121,14 @@ def run_live_session(
         if PASS_MARKER not in outcome:
             raise RuntimeError(f"{label}: client reported failure: {outcome.rstrip()}")
 
+        if scenario.id == "ftb-cold-restart" and env.get("ENDLESS_TEST_COLD_RESTART_PHASE") == "B":
+            prepare_client_dir(root / module / "run/live-join/guest", module, scenario.client_config)
+            guest, guest_output = launch_graphical_client(
+                client_cmd, root, dict(env, ENDLESS_FTB_GUEST="true"), f"{label}/guest", evidence / "guest.log"
+            )
+            guest_result = wait_for_live_join_outcome(guest_output, server_output, timeout, f"{label}/guest")
+            if not guest_result or PASS_MARKER not in guest_result:
+                raise RuntimeError(f"{label}: guest login failed {guest_result}")
         wait_for_session_completion(
             client_output, server_output, max(timeout, 1800) if scenario.id.startswith("create-gameplay-") else max(timeout, 600) if scenario.id in ("create-player-workflows", "create-train-workflows") else min(timeout, 90), label,
             required_server_markers, required_client_markers,
@@ -1109,6 +1137,8 @@ def run_live_session(
         stop_tree(client)
         client = None
     finally:
+        if guest is not None:
+            stop_tree(guest)
         if client is not None:
             stop_tree(client)
         stop_tree(server, graceful_server=True)
@@ -1164,10 +1194,15 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
         markers += tuple(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}" for y in (160, -1000000, 1000000))
     if scenario.id == "active-bearing":
         markers += ("ENDLESS_ACTIVE_BEARING_PASS restart=" + str(phase == "B").lower() + " variants=4",)
-    if scenario.id in ("cold-restart", "ae2-cold-restart", "active-bearing"):
+    if scenario.id == "c2chunk-cold-restart":
+        markers += (f"ENDLESS_C2_REMOTE_PASS phase={phase} sections=40",)
+    if scenario.id in ("cold-restart", "ae2-cold-restart", "active-bearing", "c2chunk-cold-restart"):
         markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
     if scenario.id == "ftb-cold-restart":
         markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
+        if phase == "B":
+            markers += tuple(f"ENDLESS_FTB_VISITOR_DENIED y={y} ownerBlockIntact=true"
+                             for y in (160, -1000000, 1000000))
         markers += tuple(f"ENDLESS_FTB_EDIT_PASS y={y} guestAutomationDenied=true"
                          for y in (160, -1000000, 1000000))
     if phase == "A" and scenario.create:

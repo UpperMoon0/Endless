@@ -20,7 +20,7 @@ import net.minecraft.world.InteractionHand;
 public final class FtbTicket {
     public static void check(ServerLevel level, BlockPos pos, String operation) {
         var manager = FTBChunksAPI.api().getManager();
-        var player = level.players().getFirst();
+        var player = level.getServer().getPlayerList().getPlayerByName("EndlessTicket");
         var source = player.createCommandSourceStack();
         var owner = manager.getOrCreateData(player);
         var chunk = new ChunkDimPos(level, pos);
@@ -53,8 +53,18 @@ public final class FtbTicket {
                 player.setItemInHand(InteractionHand.MAIN_HAND, stack);
                 var hit = new BlockHitResult(Vec3.atCenterOf(target), Direction.UP, target, false);
                 var placed = stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
-                if (!placed.consumesAction() || !level.getBlockState(target).is(Blocks.GLASS)
-                    || !player.gameMode.destroyBlock(target) || !level.isEmptyBlock(target))
+                if (!placed.consumesAction() || !level.getBlockState(target).is(Blocks.GLASS))
+                    throw new IllegalStateException("Owner placement failed at " + target);
+                var visitor = level.getServer().getPlayerList().getPlayerByName("EndlessGuest");
+                if (visitor != null) {
+                    if (claimed.getTeamData().isTeamMember(visitor.getUUID())
+                            || !manager.shouldPreventInteraction(visitor, InteractionHand.MAIN_HAND, pos, Protection.EDIT_BLOCK, null)
+                            || !manager.shouldPreventInteraction(visitor, InteractionHand.MAIN_HAND, pos, Protection.INTERACT_BLOCK, null)
+                            || visitor.gameMode.destroyBlock(target) || !level.getBlockState(target).is(Blocks.GLASS))
+                        throw new IllegalStateException("Visitor could modify claim at " + target);
+                    System.out.println("ENDLESS_FTB_VISITOR_DENIED y=" + pos.getY() + " ownerBlockIntact=true");
+                }
+                if (!player.gameMode.destroyBlock(target) || !level.isEmptyBlock(target))
                     throw new IllegalStateException("Claimed placement/break failed at " + target);
             } finally {
                 player.setItemInHand(InteractionHand.MAIN_HAND, previous);

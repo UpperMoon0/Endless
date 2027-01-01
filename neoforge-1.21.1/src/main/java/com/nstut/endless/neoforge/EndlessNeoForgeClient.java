@@ -24,13 +24,18 @@ public final class EndlessNeoForgeClient {
     @SubscribeEvent
     public static void beginRenderFrame(RenderFrameEvent.Pre event) { EmbeddiumFrameClock.beginFrame(); }
     @SubscribeEvent
-    public static void endRenderFrame(RenderFrameEvent.Post event) { EmbeddiumFrameClock.endFrame(); }
+    public static void endRenderFrame(RenderFrameEvent.Post event) {
+        EmbeddiumFrameClock.endFrame();
+        com.nstut.endless.testing.LiveCreateTrainClientTest.endFrame();
+    }
 
     private static boolean observedAirborne;
+    private static boolean observedNegative;
 
     @SubscribeEvent
     public static void checkAirborne(RenderFrameEvent.Post event) throws ReflectiveOperationException {
-        if (observedAirborne || System.getProperty("endless.test.airborne") == null) return;
+        String phase = System.getProperty("endless.test.airborne");
+        if (phase == null || (observedAirborne && (observedNegative || phase.equals("A")))) return;
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         var container = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer")
@@ -39,7 +44,12 @@ public final class EndlessNeoForgeClient {
         for (Object craft : (java.util.List<?>) container.getClass().getMethod("getAllSubLevels").invoke(container)) {
             Object pose = craft.getClass().getMethod("renderPose").invoke(craft);
             var pos = (org.joml.Vector3dc) pose.getClass().getMethod("position").invoke(pose);
-            if (Math.abs(pos.y() - 1_000_000) < 128 && craft.getClass().getMethod("getRenderData").invoke(craft) != null) {
+            if (!observedNegative && Math.abs(pos.y() + 1_000_000) < 128
+                    && craft.getClass().getMethod("getRenderData").invoke(craft) != null) {
+                observedNegative = true;
+                System.out.println("ENDLESS_AERO_CLIENT_NEGATIVE y=" + pos.y());
+            }
+            if (!observedAirborne && Math.abs(pos.y() - 1_000_000) < 128 && craft.getClass().getMethod("getRenderData").invoke(craft) != null) {
                 observedAirborne = true;
                 System.out.println("ENDLESS_AERO_CLIENT_POSE y=" + pos.y());
             }

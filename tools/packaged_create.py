@@ -112,8 +112,9 @@ def launch(args, base, run, profile, server, client, scenario, mc, mods, flags, 
         properties = ["-Xmx3072m", "-Dendless.test.aeronautics=true", "-Dendless.test.airborne=" + phase]
         scenario = live.replace(scenario,
             required_server_markers=(("ENDLESS_AERO_CHECKPOINT",) if phase == "A" else
-                                     ("ENDLESS_AERO_RELOADED", "ENDLESS_AERO_ASSEMBLY_PASS")),
-            required_client_markers=("ENDLESS_AERO_CLIENT_POSE",))
+                                     ("ENDLESS_AERO_RELOADED", "ENDLESS_AERO_LANDED", "ENDLESS_AERO_ASSEMBLY_PASS")),
+            required_client_markers=(("ENDLESS_AERO_CLIENT_POSE",) if phase == "A" else
+                                     ("ENDLESS_AERO_CLIENT_POSE", "ENDLESS_AERO_CLIENT_NEGATIVE")))
     client_flags = [*properties, "-Dendless.liveJoinTest=true", "-Dendless.liveJoinTest.highY=" + str(not phase).lower(),
                     "-Dendless.liveJoinTest.expectedMin=-1048576", "-Dendless.liveJoinTest.expectedMax=1048576",
                     *client_args(base / "client", client, mc, profile, scenario)]

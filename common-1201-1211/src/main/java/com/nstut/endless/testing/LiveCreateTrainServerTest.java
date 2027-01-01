@@ -114,6 +114,8 @@ public final class LiveCreateTrainServerTest {
                 level.setBlock(frame.north().above(), block("controls").setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH), 18);
                 level.setBlock(frame.above(), value(block("blaze_burner"), "blaze", "smouldering"), 18);
                 level.setBlock(frame.east().above(), block("red_seat"), 18);
+                // A luminous face in front of the rider stays visible even below the terrain.
+                level.setBlock(frame.east().north().above(), Blocks.SEA_LANTERN.defaultBlockState(), 18);
                 if (RESTART != null) level.setBlock(frame.east().south().above(), block("blue_seat"), 18);
                 level.setBlock(frame.south().above(), Blocks.CHEST.defaultBlockState(), 18);
                 ((ChestBlockEntity) level.getBlockEntity(frame.south().above())).setItem(0, new ItemStack(Items.DIAMOND, 7));

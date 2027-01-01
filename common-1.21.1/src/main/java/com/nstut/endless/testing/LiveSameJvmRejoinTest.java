@@ -41,6 +41,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * sparse client page after Save & Quit -> reopen in the same Minecraft JVM.
  */
 public final class LiveSameJvmRejoinTest {
+    // The optional native renderer harness uses the same version-specific world flows.
+    public static void clearPreview(Minecraft mc) { mc.disconnect(); }
+    public static void reopenPreview(Minecraft mc, String world) {
+        mc.createWorldOpenFlows().openWorld(world, () -> {});
+    }
+
     public static final String SYSTEM_PROPERTY = "endless.sameJvmRejoinTest";
     public static final String PASS_MARKER = "ENDLESS_SAME_JVM_REJOIN_PASS";
     public static final String FAIL_MARKER = "ENDLESS_SAME_JVM_REJOIN_FAIL";
@@ -137,6 +143,7 @@ public final class LiveSameJvmRejoinTest {
                 case WAIT_SECOND_JOIN -> waitForSecondJoin(mc);
                 case WAIT_CLIENT_RESYNC -> waitForClientResync(mc);
                 case WAIT_GROUND_RETURN -> waitForGroundReturn(mc);
+                case WAIT_MAP_TRAVEL -> waitForMapTravel(mc);
                 case DONE -> { }
             }
         } catch (Throwable t) {
@@ -591,10 +598,26 @@ public final class LiveSameJvmRejoinTest {
             return;
         }
         verifyDenseCanary(mc.level, "client ground return");
-        done = true;
-        stage = Stage.DONE;
         System.out.println("ENDLESS_SAME_JVM_DENSE_CHUNK_PASS targetChunk=0,0 densePreserved=true viewArea=true renderGraph=true");
         waypoints(false);
+        if (Boolean.getBoolean("endless.test.waypoints")) {
+            setStage(Stage.WAIT_MAP_TRAVEL);
+            return;
+        }
+        finish(mc);
+    }
+
+    private static void waitForMapTravel(Minecraft mc) throws ReflectiveOperationException {
+        if ((boolean) Class.forName("com.nstut.endless.testing.MapWaypoints").getMethod("travel").invoke(null)) {
+            finish(mc);
+        } else {
+            requireStageWithin(mc, 600, "map teleport did not arrive at expected height " + mc.player.position());
+        }
+    }
+
+    private static void finish(Minecraft mc) {
+        done = true;
+        stage = Stage.DONE;
         System.out.println(PASS_MARKER + " target=" + TARGET
             + " serverPersisted=true clientResynced=true blockEntitiesCompiled=true denseChunkPreserved=true sameJvm=true");
         System.out.flush();
@@ -803,6 +826,7 @@ public final class LiveSameJvmRejoinTest {
         WAIT_SECOND_JOIN,
         WAIT_CLIENT_RESYNC,
         WAIT_GROUND_RETURN,
+        WAIT_MAP_TRAVEL,
         DONE
     }
 }

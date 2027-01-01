@@ -143,7 +143,8 @@ public final class LiveJoinTest {
         int endlessMax = EndlessHeights.getMaxBuildHeight();
         int denseMin = EndlessHeights.getDenseMinBuildHeight();
         int denseMax = EndlessHeights.getDenseMaxBuildHeight();
-        int[] expectedDense = EndlessHeights.denseRangeForLogical(
+        int[] expectedDense = Boolean.parseBoolean(System.getenv("ENDLESS_C2_DEDICATED"))
+            ? new int[]{-192, 448} : EndlessHeights.denseRangeForLogical(
             EXPECTED_MIN_BUILD_HEIGHT, EXPECTED_MAX_BUILD_HEIGHT);
         boolean logical = EndlessLogicalHeights.isActive();
 

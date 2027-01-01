@@ -61,6 +61,8 @@ public final class LiveColdRestartServerTest {
             }
             return;
         }
+        if (Boolean.getBoolean("endless.test.ftb") && phase.equalsIgnoreCase("B")
+                && server.getPlayerList().getPlayerByName("EndlessGuest") == null) return;
         ticks++;
         if (ticks < 10) return;
         ServerLevel level = server.overworld();
@@ -160,6 +162,17 @@ public final class LiveColdRestartServerTest {
             .getMethod("check", ServerLevel.class, BlockPos.class, String.class).invoke(null, level, pos, operation);
     }
 
+    private static void c2Terrain(ServerLevel level, boolean seed) {
+        var chunk = level.getChunk(REMOTE, REMOTE);
+        require(chunk.getSections().length == 40 && chunk.getMinBuildHeight() == -192,
+            "unexpected C2Chunk dedicated layout");
+        for (int y : new int[]{-193, -192, -65, 320, 447, 448}) {
+            BlockPos edge = new BlockPos(2060, y, 2060);
+            if (seed) level.setBlockAndUpdate(edge, Blocks.GOLD_BLOCK.defaultBlockState());
+            require(level.getBlockState(edge).is(Blocks.GOLD_BLOCK), "lost C2Chunk seam at " + edge);
+        }
+    }
+
     private static boolean remoteTicketReady(ServerLevel level, String phase) throws Exception {
         boolean modTicket = Boolean.getBoolean("endless.test.ftb");
         if (ticketDone) return true;
@@ -167,6 +180,10 @@ public final class LiveColdRestartServerTest {
         require(ticks < 900, "remote ticket timeout phase=" + phase + " released=" + released);
         if (released) {
             if (level.getChunkSource().hasChunk(REMOTE, REMOTE)) return false;
+            if (Boolean.parseBoolean(System.getenv("ENDLESS_C2_DEDICATED"))) {
+                c2Terrain(level, false);
+                System.out.println("ENDLESS_C2_REMOTE_PASS phase=B sections=40 evicted=true");
+            }
             System.out.println((modTicket ? "ENDLESS_FTB" : "ENDLESS_REMOTE") + "_TICKET_B_PASS unloaded=true");
             ticketDone = true;
             return true;
@@ -191,6 +208,10 @@ public final class LiveColdRestartServerTest {
         }
         if (started < 0) {
             started = ticks;
+            if (Boolean.parseBoolean(System.getenv("ENDLESS_C2_DEDICATED"))) {
+                c2Terrain(level, !restart);
+                if (!restart) System.out.println("ENDLESS_C2_REMOTE_PASS phase=A sections=40");
+            }
             for (BlockPos pos : HOPPERS) {
                 if (modTicket) ftb(level, pos, "edit");
                 if (!restart) {

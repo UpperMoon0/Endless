@@ -115,6 +115,15 @@ Each dimension's `data/endless_create_kinetic_ids.dat` is part of the world back
 
 Display-link/redstone-link full-position persistence, arm interaction initialization, ejector selection, pulley limits, and elevator contact discovery use exact coordinates or the logical build envelope. The live gates exercise real APIs across the dense floor/ceiling, positive/negative sparse pages, packed-Y boundaries, and million-scale positions. Bearing, piston, and pulley fixtures reconstruct the moving entity, reattach it to its native controller, resume motion, and disassemble that restored entity, including mounted chest contents and drill actors. Separate phase-A world-saved machines must survive the fresh phase-B JVM. Elevator discovery searches occupied pages, including persisted pages, rather than scanning millions of empty cells. Train node packets preserve full doubled Y and pixel offsets, assembly-error NBT retains exact highlight positions, and chorus-potato destinations use logical bounds. Mining cracks use exact renderer-local coordinates, including Create's extra structure positions and their removal lifecycle.
 
+### NeoForge 1.21.1 integrations
+
+- JourneyMap 6.0.12 follows the active build range for waypoint readiness and cave slices. The surface map shows the highest roof in the column. Use cave mode to see lower floors.
+- Xaero's Minimap 26.6.0 and World Map 1.47.0 use a local roof search up to 64 blocks above a sparse player. Taller open spaces can stay in surface mode. World Map preserves full pixel heights in memory and writes corrections alongside the standard multiplayer region data. Rewriting a region with an older reader can discard those corrections.
+- AE2 19.2.20 preserves separate ticket owners and terminal locations even when two blocks share a packed vanilla position. FTB Chunks claims cover the horizontal column at every height.
+- C2Chunk 0.0.6 sets the dense terrain interval. Keep that setting consistent with the saved world. Sable 2.0.7 uses the active bounds for Aeronautics 1.3.2 when its original removal limits are unchanged.
+
+See [compatibility tests and limitations](TESTING.md) for the tested combinations.
+
 ### Embeddium, Oculus, Sodium and Iris
 
 Endless supports the optional renderer adapter across all five release targets. Forge 1.20.1 supports Embeddium/Oculus; Fabric 1.20.1 supports Embeddium or Sodium/Iris; Fabric 1.21.1 supports Sodium/Iris; NeoForge 1.21.1 supports Embeddium or Sodium/Iris; NeoForge 26.1.2 supports Sodium/Iris. The supported release pins and reproducible test profiles are documented in [renderer compatibility](docs/Embeddium-Compatibility.md). Renderers are optional and never bundled. Their snapshots use the dense core or sparse pages, with a bounded terrain grid and matching block/sky light snapshots.

@@ -77,6 +77,8 @@ def validate(output: Path, request: dict, oculus: bool, target: str = "forge-1.2
             raise RuntimeError('Missing frame-time/allocation measurements')
         if not (output / record['file']).is_file():
             raise RuntimeError('Manifest references a missing framebuffer')
+        if record['file'] == 'fixture-return.png' and record.get('sameJvmRejoin') is not True:
+            raise RuntimeError('Missing native renderer world rejoin')
         if record['file'] in ('fixture-nether.png', 'fixture-dimension-return.png', 'fixture-reload.png') and record['managerLifecycle'] != 'old manager/cache replaced; workers stopped; GPU resources released':
             raise RuntimeError('Manager lifecycle receipt missing')
         if record['file'] == 'fixture-512.png':

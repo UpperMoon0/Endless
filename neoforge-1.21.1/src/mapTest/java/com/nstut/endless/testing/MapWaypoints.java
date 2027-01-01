@@ -9,7 +9,42 @@ import xaero.hud.minimap.BuiltInHudModules;
 import xaero.common.minimap.waypoints.Waypoint;
 
 public final class MapWaypoints {
+    private static int step;
+    private static final int[] DESTINATIONS = {1_000_000, -1_000_000, 1_000_000, -1_000_000};
+
+    /** Use the same actions as the two waypoint lists, with their persisted records. */
+    public static boolean travel() throws Exception {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (step > 0 && Math.abs(mc.player.getY() - DESTINATIONS[step - 1]) > 2) return false;
+        if (step == DESTINATIONS.length) {
+            System.out.println("ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2");
+            return true;
+        }
+        var name = "Endless" + DESTINATIONS[step];
+        System.out.println("ENDLESS_MAP_TRAVEL step=" + step + " destination=" + name);
+        if (step < 2) {
+            var session = BuiltInHudModules.MINIMAP.getCurrentSession();
+            var world = session.getWorldManager().getCurrentWorld();
+            var point = StreamSupport.stream(world.getCurrentWaypointSet().getWaypoints().spliterator(), false)
+                .filter(w -> name.equals(w.getName())).findFirst().orElseThrow();
+            session.getWaypointSession().getTeleport().teleportToWaypoint(point, world, null);
+        } else {
+            for (Object point : WaypointStore.getInstance().getAll()) {
+                if (!name.equals(point.getClass().getMethod("getName").invoke(point))) continue;
+                new journeymap.client.command.CmdTeleportWaypoint((ClientWaypointImpl) point).run();
+                step++;
+                return false;
+            }
+            throw new IllegalStateException("Missing destination " + name);
+        }
+        step++;
+        return false;
+    }
+
     public static void check(boolean create) throws Exception {
+        MapTerrain.check();
+        MapArchive.check(create);
+        System.out.println("ENDLESS_MAP_TERRAIN_PASS create=" + create);
         var pixel = new xaero.map.region.MapBlock();
         var alias = new xaero.map.region.MapBlock();
         for (int y : new int[]{64, -64, -8_000_000, 1_000_000, 7_999_999}) {

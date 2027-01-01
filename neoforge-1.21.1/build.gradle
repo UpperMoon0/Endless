@@ -41,7 +41,7 @@ neoForge {
         }
         liveJoinTestClient {
             client()
-            gameDirectory = project.file('run/live-join/client')
+            gameDirectory = project.file(System.getenv('ENDLESS_FTB_GUEST') == 'true' ? 'run/live-join/guest' : 'run/live-join/client')
             systemProperty 'endless.liveJoinTest', 'true'
             systemProperty 'endless.liveJoinTest.expectedMin', System.getenv('ENDLESS_TEST_EXPECTED_MIN') ?: '-4096'
             systemProperty 'endless.liveJoinTest.expectedMax', System.getenv('ENDLESS_TEST_EXPECTED_MAX') ?: '4096'
@@ -209,7 +209,7 @@ if (System.getenv('ENDLESS_TEST_FTB') == 'true') {
         implementation('dev.ftb.mods:ftb-library-neoforge:2101.1.41') { transitive = false }
         implementation('dev.architectury:architectury-neoforge:13.0.12') { transitive = false }
     }
-    neoForge.runs.liveJoinTestClient.programArguments.addAll '--username', 'EndlessTicket'
+    neoForge.runs.liveJoinTestClient.programArguments.addAll '--username', (System.getenv('ENDLESS_FTB_GUEST') == 'true' ? 'EndlessGuest' : 'EndlessTicket')
     neoForge.runs.liveJoinTestServer.systemProperty 'endless.test.ftb', 'true'
 }
 

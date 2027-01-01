@@ -37,7 +37,8 @@ class VerificationPolicyTest(unittest.TestCase):
         for scenario in live.SCENARIOS:
             env = live.scenario_env(scenario)
             for name, flag in flags.items():
-                self.assertEqual(str(scenario.id == name).lower(), env[flag])
+                enabled = scenario.id == name or (name == "c2chunk-probe" and scenario.id == "c2chunk-cold-restart")
+                self.assertEqual(str(enabled).lower(), env[flag])
         for name in flags:
             self.assertEqual(["neoforge-1.21.1"], [t for t, case in live.LIVE_CASES if case == name])
         for phase in ("A", "B"):
@@ -47,7 +48,7 @@ class VerificationPolicyTest(unittest.TestCase):
 
     def test_unique_matrix(self):
         self.assertEqual(len(live.SCENARIOS), len({s.id for s in live.SCENARIOS}))
-        self.assertEqual(61, len(live.LIVE_CASES))
+        self.assertEqual(62, len(live.LIVE_CASES))
         self.assertEqual(len(live.LIVE_CASES), len(set(live.LIVE_CASES)))
 
     def test_native_create_gameplay_groups_require_outputs_on_pinned_loaders(self):
@@ -84,6 +85,22 @@ class VerificationPolicyTest(unittest.TestCase):
         self.assertEqual("true", live.scenario_env(scenario)["ENDLESS_TEST_CREATE_TRAINS"])
         self.assertEqual(set(live.CREATE_TARGETS), {target for target, name in live.LIVE_CASES if name == scenario.id})
         self.assertEqual("false", live.scenario_env(live.SCENARIO_BY_ID["create-compat"])["ENDLESS_TEST_CREATE_TRAINS"])
+
+    def test_restart_replay_requires_one_distinct_identity(self):
+        import train_restart
+        marker = "ENDLESS_TRAIN_CHECKPOINT y=319 "
+        uid = "380df991-f603-344c-a090-369bad2a924a"
+        line = f"{marker}passenger={uid} train={uid} rider={uid}\n"
+        self.assertEqual((uid, uid, uid), train_restart.identity(line * 2, marker))
+        for invalid in ("", line + line.replace("rider=3", "rider=4")):
+            with self.assertRaises(ValueError):
+                train_restart.identity(invalid, marker)
+
+    def test_second_ftb_client_is_required_only_after_restart(self):
+        case = live.SCENARIO_BY_ID["ftb-cold-restart"]
+        for phase, count in (("A", 0), ("B", 3)):
+            markers = live.cold_restart_server_markers(case, phase)
+            self.assertEqual(count, sum(m.startswith("ENDLESS_FTB_VISITOR_DENIED") for m in markers))
 
     def test_million_gameplay_cannot_degrade_to_join_only(self):
         scenario = next(s for s in live.SCENARIOS if s.id == "million-gameplay")

@@ -11,6 +11,9 @@ import com.nstut.endless.heights.EndlessHeights;
 import com.nstut.endless.vertical.EndlessVerticalEngine;
 import com.nstut.endless.vertical.ExtendedPoiStorage;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -62,6 +65,7 @@ public final class LiveColdRestartServerTest {
         if (ticks < 10) return;
         ServerLevel level = server.overworld();
         try {
+            if (!Boolean.getBoolean(CREATE_PROPERTY) && !remoteTicketReady(level, phase)) return;
             if (phase.equalsIgnoreCase("A")) {
                 if (!prepared) {
                     forceFixtureChunk(level);
@@ -138,6 +142,82 @@ public final class LiveColdRestartServerTest {
             t.printStackTrace();
             throw t instanceof RuntimeException ? (RuntimeException) t : new RuntimeException(t);
         }
+    }
+
+    private static final int REMOTE = 128;
+    private static final long REMOTE_KEY = ChunkPos.asLong(REMOTE, REMOTE);
+    private static final List<BlockPos> HOPPERS = List.of(
+        new BlockPos(2052, 160, 2052), new BlockPos(2052, -1_000_000, 2052),
+        new BlockPos(2052, 1_000_000, 2052));
+    private static int started = -1;
+    private static boolean released;
+    private static boolean ticketDone;
+
+    /** Exercise real hopper transfers and scheduled lamp shutoff away from spawn and the client. */
+    private static void ftb(ServerLevel level, BlockPos pos, String operation) throws ReflectiveOperationException {
+        Class.forName("com.nstut.endless.testing.FtbTicket")
+            .getMethod("check", ServerLevel.class, BlockPos.class, String.class).invoke(null, level, pos, operation);
+    }
+
+    private static boolean remoteTicketReady(ServerLevel level, String phase) throws ReflectiveOperationException {
+        boolean modTicket = Boolean.getBoolean("endless.test.ftb");
+        if (ticketDone) return true;
+        boolean restart = phase.equalsIgnoreCase("B");
+        require(ticks < 900, "remote ticket timeout phase=" + phase + " released=" + released);
+        if (released) {
+            if (level.getChunkSource().hasChunk(REMOTE, REMOTE)) return false;
+            System.out.println((modTicket ? "ENDLESS_FTB" : "ENDLESS_REMOTE") + "_TICKET_B_PASS unloaded=true");
+            ticketDone = true;
+            return true;
+        }
+        if (modTicket) {
+            if (ticks == 10) ftb(level, HOPPERS.get(0), restart ? "reload" : "claim");
+        } else {
+            if (ticks == 10 && !restart) level.setChunkForced(REMOTE, REMOTE, true);
+            require(level.getForcedChunks().contains(REMOTE_KEY), "remote ticket missing in " + phase);
+        }
+        require(level.players().stream().noneMatch(p -> p.distanceToSqr(2052, p.getY(), 2052) < 1024 * 1024),
+            "player too close to isolate remote ticket");
+        if (!level.getChunkSource().isPositionTicking(REMOTE_KEY)) return false;
+        if (started < 0) {
+            started = ticks;
+            for (BlockPos pos : HOPPERS) {
+                if (modTicket) ftb(level, pos, "edit");
+                if (!restart) {
+                    level.setBlockAndUpdate(pos.below(), Blocks.BARREL.defaultBlockState());
+                    level.setBlockAndUpdate(pos, Blocks.HOPPER.defaultBlockState());
+                }
+                Container hopper = (Container) level.getBlockEntity(pos);
+                Container barrel = (Container) level.getBlockEntity(pos.below());
+                require(hopper != null && barrel != null && hopper.isEmpty()
+                    && barrel.countItem(Items.DIAMOND) == (restart ? 1 : 0), "bad initial inventory " + pos);
+                hopper.setItem(0, new ItemStack(Items.DIAMOND));
+                hopper.setChanged();
+                BlockPos lamp = pos.offset(3, 0, 0);
+                level.setBlockAndUpdate(lamp, Blocks.REDSTONE_LAMP.defaultBlockState()
+                    .setValue(BlockStateProperties.LIT, true));
+                level.scheduleTick(lamp, Blocks.REDSTONE_LAMP, 4);
+            }
+            return false;
+        }
+        if (ticks - started < 40) return false;
+        for (BlockPos pos : HOPPERS) {
+            Container hopper = (Container) level.getBlockEntity(pos);
+            Container barrel = (Container) level.getBlockEntity(pos.below());
+            require(hopper.isEmpty() && barrel.countItem(Items.DIAMOND) == (restart ? 2 : 1),
+                "remote transfer lost or duplicated an item at " + pos);
+            require(!level.getBlockState(pos.offset(3, 0, 0)).getValue(BlockStateProperties.LIT),
+                "scheduled lamp tick did not run at " + pos);
+        }
+        if (restart) {
+            if (modTicket) ftb(level, HOPPERS.get(0), "release");
+            else require(level.setChunkForced(REMOTE, REMOTE, false), "ticket removal failed");
+            released = true;
+            return false;
+        }
+        System.out.println((modTicket ? "ENDLESS_FTB" : "ENDLESS_REMOTE") + "_TICKET_A_PASS");
+        ticketDone = true;
+        return true;
     }
 
     private static void forceFixtureChunk(ServerLevel level) {

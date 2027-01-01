@@ -15,15 +15,21 @@ class VerificationPolicyTest(unittest.TestCase):
 
     def test_runtime_build_workflow_and_unknown_paths_require_boots(self):
         for path in ["build.gradle", "settings.gradle", "gradle.properties", "gradle/wrapper/gradle-wrapper.properties",
-                     "tools/test_live_join_test.py", ".github/workflows/live-join-test.yml",
+                     "tools/test_live_join_test.py", "Jenkinsfile",
                      "common/src/main/resources/test.txt", "unknown.file"]:
             with self.subTest(path=path):
                 self.assertTrue(ci_policy.needs_live(["README.md", path]))
         self.assertTrue(ci_policy.needs_live([]))
 
+    def test_remote_ticket_evidence_belongs_to_each_cold_phase(self):
+        for phase in ("A", "B"):
+            marker = f"ENDLESS_REMOTE_TICKET_{phase}_PASS"
+            self.assertIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["cold-restart"], phase))
+            self.assertNotIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["create-cold-restart"], phase))
+
     def test_unique_matrix(self):
         self.assertEqual(len(live.SCENARIOS), len({s.id for s in live.SCENARIOS}))
-        self.assertEqual(44, len(live.LIVE_CASES))
+        self.assertEqual(47, len(live.LIVE_CASES))
         self.assertEqual(len(live.LIVE_CASES), len(set(live.LIVE_CASES)))
 
     def test_native_create_gameplay_groups_require_outputs_on_pinned_loaders(self):

@@ -20,7 +20,7 @@ C. baseline-no-endless — a genuine vanilla server (official Mojang jar, no
 In every scenario a successful join prints ENDLESS_LIVE_JOIN_TEST_PASS; a
 failed one prints ENDLESS_LIVE_JOIN_TEST_FAIL.
 
-Used by .github/workflows/live-join-test.yml to detect regressions in the
+Used by Jenkins (tools/jenkins.py) to detect regressions in the
 login-phase height sync on both loaders before the PR merges.
 A compile-passing build that fails this test would still be rejected.
 """
@@ -365,6 +365,14 @@ SCENARIOS = [
         server_port=25576,
     ),
     Scenario(
+        id="weather",
+        description="Overworld rain control and dry Nether below and above roof",
+        server_kind="modded", server_config=FAR_BUILD_HEIGHT, client_config=VANILLA_BUILD_HEIGHT,
+        expected=FAR_BUILD_HEIGHT, server_port=25588,
+        required_server_markers=("ENDLESS_WEATHER_SERVER_PASS",),
+        required_client_markers=("ENDLESS_WEATHER_CLIENT_PASS",),
+    ),
+    Scenario(
         id="far-envelope",
         description="full sparse representation envelope smoke without logical-height scans",
         server_kind="modded",
@@ -538,6 +546,10 @@ LIVE_CASES = tuple(
     for target in PORT_REJOIN_TARGETS
     for scenario_id in ("same-jvm-rejoin", "same-jvm-rejoin-full-envelope")
 )
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="ftb-cold-restart", description="Pinned FTB claim, force load and ticket release",
+                         server_port=25587))
+LIVE_CASES += (("neoforge-1.21.1", "ftb-cold-restart"),)
 SCENARIO_BY_ID = {scenario.id: scenario for scenario in SCENARIOS}
 
 
@@ -684,6 +696,8 @@ def wait_for_live_join_outcome(
                 f"{label}: server reported failure: {server_failure.rstrip()}"
             )
 
+        if any("ModLoadingCrashException: Mod loading has failed" in line for line in client_output.history):
+            raise RuntimeError(f"{label}: client mod loading failed")
         outcome = client_output.poll_for(CLIENT_OUTCOME_MARKERS)
         if outcome is not None:
             return outcome
@@ -924,9 +938,9 @@ def prepare_server(module_dir: Path, scenario: Scenario) -> None:
     server_dir = module_dir / "run" / "live-join" / "server"
     reset_dir(server_dir)
     (server_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
-    test_world = "level-type=minecraft:flat\nlevel-seed=0\n" if scenario.id.startswith("create-gameplay-") or scenario.id in ("create-player-workflows", "create-train-workflows") else ""
+    test_world = "level-type=minecraft:flat\nlevel-seed=0\n" if scenario.id.startswith("create-gameplay-") or scenario.id in ("weather", "create-player-workflows", "create-train-workflows") else ""
     (server_dir / "server.properties").write_text(
-        "online-mode=false\n"
+        "online-mode=false\nserver-ip=127.0.0.1\n"
         f"server-port={scenario.server_port}\n"
         "level-name=live-join-world\n"
         f"motd=Endless live join test ({scenario.server_kind})\n"
@@ -991,6 +1005,8 @@ def prepare_integrated_client(module_dir: Path, module: str, scenario: Scenario)
 
 def scenario_env(scenario: Scenario, cold_phase: str = "") -> dict[str, str]:
     env = dict(os.environ)
+    env["ENDLESS_TEST_WEATHER"] = str(scenario.id == "weather").lower()
+    env["ENDLESS_TEST_FTB"] = str(scenario.id == "ftb-cold-restart").lower()
     env["ENDLESS_TEST_EXPECTED_MIN"] = str(scenario.expected["minBuildHeight"])
     env["ENDLESS_TEST_EXPECTED_MAX"] = str(scenario.expected["maxBuildHeight"])
     env["ENDLESS_TEST_PORT"] = str(scenario.server_port)
@@ -1100,6 +1116,10 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
     if not scenario.cold_restart or phase not in ("A", "B"):
         raise ValueError("cold-restart evidence requires phase A or B of a cold-restart scenario")
     markers = (f"ENDLESS_COLD_RESTART_PHASE_{phase}_PASS",) + scenario.required_server_markers
+    if scenario.id == "cold-restart":
+        markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
+    if scenario.id == "ftb-cold-restart":
+        markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
     if phase == "A" and scenario.create:
         markers += ("ENDLESS_CREATE_MOVING_RESTART_PREPARED", "ENDLESS_CREATE_FACTORY_RESTART_PREPARED", "ENDLESS_CREATE_LOGISTICS_RESTART_PREPARED", "ENDLESS_CREATE_GANTRY_RESTART_PREPARED", "ENDLESS_CREATE_CLOCKWORK_RESTART_PREPARED", "ENDLESS_CREATE_CART_RESTART_PREPARED",)
     if phase == "B" and scenario.create:

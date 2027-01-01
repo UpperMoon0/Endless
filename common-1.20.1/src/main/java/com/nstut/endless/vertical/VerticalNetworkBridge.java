@@ -70,6 +70,7 @@ public final class VerticalNetworkBridge {
         verifyDenseCoreInvariantForLiveTest(server);
         LiveHighYServerTest.tick(server);
         LiveFarEnvelopeServerTest.tick(server);
+        com.nstut.endless.testing.LiveWeatherTest.tick(server);
         LiveColdRestartServerTest.tick(server);
         com.nstut.endless.testing.LiveCreateGameTests.tick(server);
         com.nstut.endless.testing.LiveCreatePlayerWorkflowServerTest.tick(server);

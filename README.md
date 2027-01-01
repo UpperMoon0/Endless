@@ -3,6 +3,11 @@
 Endless provides sparse, practically unbounded vertical building space for Minecraft 1.20.1 (Fabric/Forge), 1.21.1 (Fabric/NeoForge), and 26.1.2 (NeoForge) without allocating a dense chunk column for the entire height.
 
 **Supported configuration envelope:** Y=-8,000,000 through Y=7,999,999.
+A placement one block beyond either endpoint is rejected. Increasing the limit beyond the signed 20-bit section range would make unrelated sections share keys in systems such as POI storage. Expanding safely would require new keys, save migration and matching network and renderer changes.
+
+**Remote machines.** A ticking ticket on the horizontal chunk can keep machines running above and below normal build height. We verified hopper transfers and scheduled redstone lamp ticks at Y=160 and +/-1,000,000 with no player nearby, across a dedicated-server restart. The tested tickets were vanilla force-loading on Fabric 1.20.1 and FTB Chunks 2101.1.25 on NeoForge 1.21.1 with the owner online. Removing the last ticket allowed the distant chunk to unload. A saved page alone does not keep a machine running. Other machines, offline-team rules and random ticks have separate requirements.
+
+See [the compatibility results](TESTING.md#compatibility-investigations) for map height limits, AE2 ticket persistence and unverified combinations.
 
 CurseForge: https://www.curseforge.com/minecraft/mc-mods/nstut-endless
 

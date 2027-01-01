@@ -5,6 +5,7 @@
   "minVersion": "0.8",
   "plugin": "com.nstut.endless.neoforge.mixin.CreateDistMixinPlugin",
   "mixins": [
+    "compat.Ae2ChunkLoadStateMixin",
     "compat.CreateBlockHelperMixin",
     "compat.CreateSymmetryMirrorDistMixin",
     "compat.CreateMinecartAttachmentMixin"

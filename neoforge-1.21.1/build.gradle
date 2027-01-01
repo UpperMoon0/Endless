@@ -188,3 +188,52 @@ if (project.hasProperty("shaderPreview")) {
         }
     }
 }
+
+if (project.hasProperty("ae2Test")) {
+    dependencies {
+        testRuntimeOnly("maven.modrinth:ae2:7Ac6mXbf") { transitive = false }
+        testRuntimeOnly("maven.modrinth:guideme:QeYKsstN") { transitive = false }
+    }
+    test { systemProperty 'endless.test.ae2', 'true' }
+}
+
+if (System.getenv('ENDLESS_TEST_FTB') == 'true') {
+    repositories {
+        maven { url = 'https://maven.ftb.dev/releases'; content { includeGroup 'dev.ftb.mods' } }
+        maven { url = 'https://maven.architectury.dev'; content { includeGroup 'dev.architectury' } }
+    }
+    sourceSets.main.java.srcDir 'src/ftbTest/java'
+    dependencies {
+        implementation('dev.ftb.mods:ftb-chunks-neoforge:2101.1.25') { transitive = false }
+        implementation('dev.ftb.mods:ftb-teams-neoforge:2101.1.12') { transitive = false }
+        implementation('dev.ftb.mods:ftb-library-neoforge:2101.1.41') { transitive = false }
+        implementation('dev.architectury:architectury-neoforge:13.0.12') { transitive = false }
+    }
+    neoForge.runs.liveJoinTestClient.programArguments.addAll '--username', 'EndlessTicket'
+    neoForge.runs.liveJoinTestServer.systemProperty 'endless.test.ftb', 'true'
+}
+
+// Read the real waypoint and map storage classes without initializing a second client.
+if (project.hasProperty('mapTest')) {
+    configurations.create('mapFixtures')
+    dependencies {
+        mapFixtures('maven.modrinth:xaeros-minimap:irjR7dHk') { transitive = false }
+        mapFixtures('maven.modrinth:xaeros-world-map:SnQ4SoDe') { transitive = false }
+        mapFixtures('maven.modrinth:journeymap:Gd0iKn8F') { transitive = false }
+    }
+    test {
+        inputs.files(configurations.mapFixtures)
+        doFirst { systemProperty 'endless.map.jars', configurations.mapFixtures.asPath }
+    }
+}
+
+// Separate characterization launches. Never add these mods to the normal runs.
+if (System.getenv('ENDLESS_C2_PROBE') == 'true') {
+    dependencies { runtimeOnly('maven.modrinth:c2chunk:ZdLwT2sT') { transitive = false } }
+}
+if (System.getenv('ENDLESS_AERO_PROBE') == 'true') {
+    dependencies {
+        runtimeOnly('maven.modrinth:create-aeronautics:44pLdPGg') { transitive = false }
+        runtimeOnly('maven.modrinth:sable:vmXpTRHT') { transitive = false }
+    }
+}

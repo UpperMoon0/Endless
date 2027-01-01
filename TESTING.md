@@ -1,7 +1,9 @@
 # Endless verification
 
-The release gate requires **Validate** and **Required live verification** to pass
-on the same final commit. A build, a successful login, or a representation smoke
+Jenkins runs the `nstutEndless` shared pipeline from NsTut-CICD. It requires all
+five packages, live scenarios and renderer captures on the same clean revision.
+Use a fresh checkout for `python3 tools/jenkins.py validate`, then `live`, `render`
+and `bundle`. Only verified default-branch version bumps are release candidates. A build, a successful login, or a representation smoke
 test alone does not certify real player interaction at large heights.
 
 ## Optimized renderer acceptance — PR #32 (2026-10-30)
@@ -32,17 +34,34 @@ These are the exact 15 workflow lanes, not a blanket certification of renderer f
 | Create compatibility | Pinned Forge 1.20.1 / Create 6.0.8 and NeoForge 1.21.1 / Create 6.0.11: rails, kinetic identity, independent fresh-JVM persistence, connected legacy migration, corrupt-storage refusal, and exact mounted-contraption disk/spawn serialization, client interaction, and machine lifecycle boundary regressions | Two existing scenarios per supported Create target; extra probes stay inside cold restart |
 | Compatibility baselines | Vanilla-range Endless server and genuine vanilla server, including stale client range reset | No gameplay compatibility dependencies |
 
-The live matrix contains **44 required cells**: 16 Fabric/Forge 1.20.1 cells, four Create compatibility/cold-restart cells, eleven native Create gameplay cells, two survival player-workflow cells, two train-workflow cells, three port-runtime cells for Fabric 1.21.1 / NeoForge 1.21.1 / NeoForge 26.1.2, and six same-JVM rejoin cells across all three modern targets. The rejoin pair per modern target covers both the migrated 254-section legacy dense layout at Y=1,000,000 and the exact fresh full-envelope regression at Y=6,000,000 with render distance 12. Each rejoin creates the world, installs multiple vanilla block-entity types, saves and shuts down the integrated server, waits for the exact server thread to release the world lock, reopens the same save in the same client JVM, and requires every block entity to appear in a completed render section without interaction. Block-entity evidence uses full XYZ coordinates rather than vanilla's packed `BlockPos.asLong()` representation. The dense canary must also survive and render again.
+The live matrix contains **47 required cells**, including one NeoForge FTB restart cell, 18 Fabric/Forge 1.20.1 cells, four Create compatibility/cold-restart cells, eleven native Create gameplay cells, two survival player-workflow cells, two train-workflow cells, three port-runtime cells for Fabric 1.21.1 / NeoForge 1.21.1 / NeoForge 26.1.2, and six same-JVM rejoin cells across all three modern targets. The rejoin pair per modern target covers both the migrated 254-section legacy dense layout at Y=1,000,000 and the exact fresh full-envelope regression at Y=6,000,000 with render distance 12. Each rejoin creates the world, installs multiple vanilla block-entity types, saves and shuts down the integrated server, waits for the exact server thread to release the world lock, reopens the same save in the same client JVM, and requires every block entity to appear in a completed render section without interaction. Block-entity evidence uses full XYZ coordinates rather than vanilla's packed `BlockPos.asLong()` representation. The dense canary must also survive and render again.
 
 The harness launches graphical clients itself. Linux uses `xvfb-run` when `DISPLAY` is absent. On Windows, a service-session runner discovers the active logged-in desktop and launches the self-driving client there with Windows session APIs; no keyboard, mouse, menu navigation, or manual client launch is part of the test. The scenario list in `tools/live_join_test.py` generates both the CI matrix and the receipt requirements, preventing the gate from silently omitting a new scenario.
-Missing, extra and stale receipts fail verification. CI cancels superseded PR
-runs and keeps independent cells running after another cell fails.
+Missing, extra and stale receipts fail verification. Cases run serially in a
+single isolated workspace because they reuse world directories and ports.
+The runner collects independent case failures within each matrix.
 
-Like the Immersive Portals verification approach, core checks stay cheap,
-expensive checks have explicit evidence requirements, and diagnostics survive
-failures. Documentation-only PRs skip live boots through a narrow allowlist;
-build scripts, workflow edits, harness edits and unknown paths require the full
-matrix. Manual and release runs always require all scenarios.
+## Compatibility investigations
+
+These are development checks. The full matrix must still pass at the release revision.
+
+| Mod or feature | Reproduction and outcome |
+| --- | --- |
+| Build limits | Fabric 1.20.1 `far-envelope` placed and reloaded both endpoints. Writes at -8,000,001 and 8,000,000 failed without changing adjacent blocks or their packed aliases. |
+| Force-loading | Fabric 1.20.1 `cold-restart` and NeoForge 21.1.228 `ftb-cold-restart` passed locally. The latter uses FTB Chunks 2101.1.25, Teams 2101.1.12, Library 2101.1.41 and Architectury 13.0.12. The owner claimed chunk (128,128) and the FTB protection API allowed editing and interaction. Both tests require exactly one additional diamond per hopper/barrel pair at 160 and +/-1,000,000 in each JVM, lamp shutoff, persistence and unload after ticket release. Non-member denial and offline operation remain unverified. |
+| Nether rain | Fabric Loader 0.16.14, Minecraft 1.20.1, Endless 0.10.1 development build, Waystones and Balm, no shader or weather mod. The `weather` case saw rain in the Overworld before and after travel. Loaded Nether chunks at Y=96, 160 and 512 had no precipitation and client rain level 0. The client can return the plains fallback before a chunk arrives. This checks weather state, leaving rendered drops, audio, relog and a vanilla comparison unverified. |
+| AE2 | NeoForge 21.1.228, AE2 19.2.20, GuideME 21.1.22. The actual `ChunkLoadState` save/load test reduced four owners to two before the fix. High owners now use XYZ triples alongside the legacy array. Previously truncated owners cannot be reconstructed. Grid partition, terminals and gameplay synchronization remain unverified. |
+| Xaero | On 1.21.1 the Minimap 26.6.0 waypoint object retains signed int Y. Its text writer and parser use decimal integers. World Map 1.47.0 delegates waypoint Y to Minimap, but `MapBlock.setHeight` narrows pixels to short. The actual class returned 16,960 for 1,000,000. Cave selection also clamps to the dense build range. Do not rely on million-height terrain maps. GUI teleport and reconnect remain unverified. |
+| JourneyMap | NeoForge 1.21.1, JourneyMap 6.0.12. The actual `WaypointPos` JSON codec round-trips +/-1,000,000. Client teleport readiness compares against the dense floor. Surface/cave rendering, teleport and rejoin need live verification. |
+| C2Chunk | Fabric 1.20.1 and 1.21.1 and NeoForge 1.21.1 overlap. NeoForge 0.0.6 overwrites the same height predicate as Endless, using +/-2,000,000, and changes chunk and generator heights. A disposable integrated launch with limits -128 and 384 exposed 32 dense sections instead of the required 24 and failed the bootstrap save invariant. Eviction and restart remain untested. Keep existing worlds separate. |
+| Aeronautics | For NeoForge 21.1.228, use Aeronautics 1.3.2, Sable 2.0.7 and Create 6.0.11-312 for investigation. Aeronautics 1.3.3 requires NeoForge 21.1.247 or later. The dedicated server started. The development client failed during Create registration with unused Registrate callbacks before joining. Flight and disassembly remain untested. |
+| Create | Existing Forge 6.0.8-289 and NeoForge 6.0.11-312 cases require real extra water-wheel crack positions, independent simultaneous aliases, removal and retargeting. The nine train cases exercise scheduled trips in one JVM. Scheduled train restart, active network eviction, full Flywheel visual inspection, assembly variants and packaged modpack gameplay are separate outstanding checks. |
+
+Run the native storage tests with
+`./gradlew :neoforge-1.21.1:test -Pae2Test -PmapTest --tests '*Ae2TicketTest' --tests '*MapHeightTest'`.
+Run individual gameplay cases with `python tools/live_join_test.py --target <loader-version> --scenario <case>`.
+The separate `python tools/probe_addons.py c2chunk` and `aeronautics` probes use disposable
+run directories. A startup or control-world pass alone cannot certify compatibility.
 
 ## Page-discovery saturation regressions
 

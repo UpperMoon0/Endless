@@ -13,7 +13,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 import zipfile
 
@@ -30,6 +32,42 @@ def repository_declarations():
         if depth == 0:
             return source[start:index+1]
     raise AssertionError('Unterminated production repositories block')
+
+
+class RoutingDirectory(tempfile.TemporaryDirectory):
+    def cleanup(self):
+        # The Windows Gradle client can exit just before its single-use JVM
+        # releases the daemon directory. Never rerun the test or ignore errors.
+        deadline = time.monotonic() + 10
+        daemon = Path(self.name) / 'gradle-home' / 'daemon'
+        while True:
+            try:
+                return super().cleanup()
+            except PermissionError as exc:
+                if (getattr(exc, 'winerror', None) != 32 or not exc.filename
+                        or not Path(exc.filename).is_relative_to(daemon) or time.monotonic() >= deadline):
+                    raise
+                time.sleep(0.1)
+
+
+class RoutingCleanupTests(unittest.TestCase):
+    def test_only_daemon_sharing_violations_are_retried(self):
+        for code, folder, retry in ((32, 'daemon', True), (5, 'daemon', False), (32, 'caches', False)):
+            with self.subTest(code=code, folder=folder):
+                error = PermissionError('busy')
+                error.winerror = code
+                directory = RoutingDirectory()
+                try:
+                    error.filename = str(Path(directory.name) / 'gradle-home' / folder / '8.14')
+                    with patch.object(tempfile.TemporaryDirectory, 'cleanup', side_effect=[error, None]) as cleanup:
+                        if retry:
+                            directory.cleanup()
+                        else:
+                            with self.assertRaises(PermissionError):
+                                directory.cleanup()
+                        self.assertEqual(cleanup.call_count, 2 if retry else 1)
+                finally:
+                    directory.cleanup()
 
 
 @unittest.skipUnless(GRADLE, 'Set ENDLESS_TEST_GRADLE to run the Gradle resolution regression')
@@ -72,7 +110,7 @@ class RepositoryRoutingTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            with tempfile.TemporaryDirectory() as temporary:
+            with RoutingDirectory() as temporary:
                 directory = Path(temporary)
                 (directory/'settings.gradle').write_text("rootProject.name='repository-routing-regression'\n")
                 # Evaluate the actual production DSL, not a copy of its filters.

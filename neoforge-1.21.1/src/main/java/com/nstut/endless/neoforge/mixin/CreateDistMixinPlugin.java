@@ -12,6 +12,11 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".JourneyWaypointMixin")) {
+            var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("journeymap");
+            return map != null && map.getMods().stream().anyMatch(mod ->
+                mod.getModId().equals("journeymap") && mod.getVersion().toString().equals("1.21.1-6.0.12"));
+        }
         if (mixinClassName.endsWith(".XaeroPixelMixin") || mixinClassName.endsWith(".XaeroArchiveMixin")) {
             var map = net.neoforged.fml.loading.LoadingModList.get().getModFileById("xaeroworldmap");
             return map != null && map.getMods().stream().anyMatch(mod ->

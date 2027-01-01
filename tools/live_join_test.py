@@ -466,7 +466,7 @@ SCENARIOS.append(Scenario(
         marker for marker in SCENARIOS[0].required_server_markers
         if marker != "ENDLESS_WAYSTONES_SPARSE_PASS"
     ) + ("ENDLESS_CREATE_SPARSE_PASS", "ENDLESS_CREATE_KINETIC_PASS", "ENDLESS_CREATE_SURVIVAL_SERVER_PASS"),
-    required_client_markers=SCENARIOS[0].required_client_markers + ("ENDLESS_CREATE_ROTATION_SYNC_PASS", "ENDLESS_CREATE_SOUND_POSITIONS_PASS", "ENDLESS_CREATE_CLIENT_INTERACTION_PASS", "ENDLESS_CREATE_DESTRUCTION_POSITIONS_PASS", "ENDLESS_CREATE_SURVIVAL_CLIENT_PASS",),
+    required_client_markers=SCENARIOS[0].required_client_markers + ("ENDLESS_CREATE_ROTATION_SYNC_PASS", "ENDLESS_FLYWHEEL_LIGHT_POSITION_PASS shafts=600", "ENDLESS_CREATE_SOUND_POSITIONS_PASS", "ENDLESS_CREATE_CLIENT_INTERACTION_PASS", "ENDLESS_CREATE_DESTRUCTION_POSITIONS_PASS", "ENDLESS_CREATE_SURVIVAL_CLIENT_PASS",),
 ))
 
 SCENARIOS.append(Scenario(
@@ -557,7 +557,8 @@ SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
 LIVE_CASES += (("neoforge-1.21.1", "ae2-cold-restart"),)
 for profile, description, markers in (
     ("maps-probe", "JourneyMap and Xaero waypoint save and rejoin",
-     ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
+     ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_JOURNEY_READY_PASS create=true", "ENDLESS_JOURNEY_READY_PASS create=false",
+      "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
     ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32", "ENDLESS_C2_SEAMS_PASS")),
 ):
     base = next(s for s in SCENARIOS if s.id == "same-jvm-rejoin-full-envelope")

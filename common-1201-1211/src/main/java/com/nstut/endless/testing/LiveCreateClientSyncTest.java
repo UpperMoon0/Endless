@@ -22,6 +22,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 public final class LiveCreateClientSyncTest {
     private static final float[] SPEEDS = {16, -32, 0, 64};
     private static final List<BlockEntity> SHAFTS = new ArrayList<>();
+    private static Object visualization;
+    private static java.lang.reflect.Method renderOrigin;
     private static Object visualManager;
     private static Map<?, ?> visuals;
     private static Constructor<?> packetConstructor;
@@ -59,6 +61,7 @@ public final class LiveCreateClientSyncTest {
             for (BlockEntity shaft : SHAFTS)
                 minecraft.level.setBlock(shaft.getBlockPos(), Blocks.AIR.defaultBlockState(), 18);
             done = true;
+            System.out.println("ENDLESS_FLYWHEEL_LIGHT_POSITION_PASS shafts=" + SHAFTS.size());
             System.out.println("ENDLESS_CREATE_ROTATION_SYNC_PASS shafts=" + SHAFTS.size()
                 + " stages=start,reverse,stop,restart denseBoundary=true positiveAndNegativeSparse=true");
             return true;
@@ -77,6 +80,8 @@ public final class LiveCreateClientSyncTest {
             if (method.getName().equals("get") && method.getParameterCount() == 1) {
                 Object manager = method.invoke(null, minecraft.level);
                 if (manager == null) throw new IllegalStateException("Flywheel visualization disabled");
+                visualization = manager;
+                renderOrigin = api.getMethod("renderOrigin");
                 visualManager = manager.getClass().getMethod("blockEntities").invoke(manager);
                 break;
             }
@@ -109,6 +114,7 @@ public final class LiveCreateClientSyncTest {
     }
 
     private static String mismatch(float expected) throws ReflectiveOperationException {
+        var origin = (net.minecraft.core.Vec3i) renderOrigin.invoke(visualization);
         float[] offsets = {Float.NaN, Float.NaN, Float.NaN};
         for (int index = 0; index < SHAFTS.size(); index++) {
             BlockEntity shaft = SHAFTS.get(index);
@@ -116,6 +122,15 @@ public final class LiveCreateClientSyncTest {
             Object visual = visuals.get(shaft);
             if (visual == null) return "No visual at " + shaft.getBlockPos();
             Object instance = field(visual, "rotatingModel");
+            var pos = shaft.getBlockPos();
+            if (((Number) field(instance, "x")).floatValue() != pos.getX() - origin.getX()
+                    || ((Number) field(instance, "y")).floatValue() != pos.getY() - origin.getY()
+                    || ((Number) field(instance, "z")).floatValue() != pos.getZ() - origin.getZ())
+                return "Flywheel instance shifted at " + pos + " origin=" + origin;
+            int light = ((Number) field(instance, "light")).intValue();
+            int expectedLight = net.minecraft.client.renderer.LevelRenderer.getLightColor(Minecraft.getInstance().level, pos);
+            if (light != expectedLight)
+                return "Flywheel light at " + pos + " actual=" + light + " expected=" + expectedLight;
             float rendered = ((Number) field(instance, "rotationalSpeed")).floatValue();
             float offset = ((Number) field(instance, "rotationOffset")).floatValue();
             int line = index / 200;

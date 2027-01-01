@@ -49,10 +49,20 @@ public final class MapWaypoints {
                 if (!name.equals(point.getClass().getMethod("getName").invoke(point))) continue;
                 if ((int) point.getClass().getMethod("getY").invoke(point) != y)
                     throw new IllegalStateException("JourneyMap waypoint mismatch " + y);
+                if (!(boolean) point.getClass().getMethod("isTeleportReady").invoke(point))
+                    throw new IllegalStateException("JourneyMap rejected same-dimension waypoint at " + y);
                 matches++;
             }
             if (matches != 1) throw new IllegalStateException("JourneyMap count " + matches + " at " + y);
         }
+        for (int y : new int[]{-8_000_001, 8_000_000, 64}) {
+            String dimension = y == 64 ? "minecraft:the_nether" : "minecraft:overworld";
+            Object invalid = factory.invoke(null, "journeymap", new BlockPos(0, y, 0),
+                "control", dimension, false, true);
+            if ((boolean) invalid.getClass().getMethod("isTeleportReady").invoke(invalid))
+                throw new IllegalStateException("JourneyMap allowed invalid destination " + dimension + " Y=" + y);
+        }
+        System.out.println("ENDLESS_JOURNEY_READY_PASS create=" + create);
         if (create) session.getWorldManagerIO().saveWorld(world);
         System.out.println("ENDLESS_WAYPOINT_PASS create=" + create + " points=5");
     }

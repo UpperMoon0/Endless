@@ -18,6 +18,11 @@ public abstract class XaeroRoofMixin {
     private void endless$roof(double x, double playerY, double z, Level world, CallbackInfoReturnable<Integer> result,
             @Local(index = 9) int mode) {
         int y = (int) playerY + 1;
+        if (XaeroCaves.crossesCeiling(y)) {
+            int roof = XaeroCaves.start(world, x, y, z, mode, false);
+            if (roof != Integer.MAX_VALUE) result.setReturnValue(roof);
+            return;
+        }
         if (XaeroCaves.sparse(y)) result.setReturnValue(XaeroCaves.start(world, x, y, z, mode, false));
     }
 }

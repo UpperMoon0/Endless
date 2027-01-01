@@ -100,7 +100,16 @@ final class MapTerrain {
                         false, bottom, new BlockPos.MutableBlockPos());
                     if (seam.getHeight() != -68 || !seam.getState().is(Blocks.GOLD_BLOCK))
                         throw new AssertionError("Xaero seam pixel " + seam.getHeight());
-                    System.out.println("ENDLESS_XAERO_SEAM_PASS floor=-68");
+                    for (var p : BlockPos.betweenClosed(new BlockPos(8, 317, 8), new BlockPos(12, 321, 12))) {
+                        saved.put(p.immutable(), mc.level.getBlockState(p));
+                        mc.level.setBlock(p, (p.getY() == 317 || p.getY() == 321 ? Blocks.STONE : Blocks.AIR)
+                            .defaultBlockState(), 18);
+                    }
+                    int upper = calculator.getCaving(10.5, 318, 10.5, mc.level);
+                    int upperMini = (int) method.invoke(mini, 10.5, 318.0, 10.5, mc.level);
+                    if (upper != 321 || upperMini != upper)
+                        throw new AssertionError("Xaero ceiling seam " + upper + "/" + upperMini);
+                    System.out.println("ENDLESS_XAERO_SEAM_PASS floor=-68 roof=321");
                 }
                 var pixel = new xaero.map.region.MapBlock();
                 writer.loadPixel(mc.level, registries.registryOrThrow(net.minecraft.core.registries.Registries.BLOCK),

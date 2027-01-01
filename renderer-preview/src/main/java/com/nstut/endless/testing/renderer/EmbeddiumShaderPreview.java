@@ -121,6 +121,9 @@ public final class EmbeddiumShaderPreview {
                         BlockPos pool = new BlockPos(68, y + 1, 68);
                         for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL)
                             level.setBlockAndUpdate(pool.relative(side), Blocks.STONE.defaultBlockState());
+                        // Keep the source visible but out of the precipitation heightmap.
+                        // Biome freezing can otherwise replace exposed water between captures.
+                        level.setBlockAndUpdate(pool.above(2), Blocks.GLASS.defaultBlockState());
                         level.setBlockAndUpdate(pool, Blocks.WATER.defaultBlockState());
                         var vertical = EndlessVerticalEngine.world(level);
                         BlockPos emitter = new BlockPos(66, y + 1, 66);
@@ -489,7 +492,8 @@ public final class EmbeddiumShaderPreview {
         }
         if (y == 192) return; // Native dense palette, chest and framebuffer checked above.
         if (!clone.state(4, 1, 4).getFluidState().isSource())
-            throw new IllegalStateException("Missing fluid source in native render snapshot at " + y);
+            throw new IllegalStateException("Missing fluid source at " + y + " snapshot="
+                + clone.state(4, 1, 4) + " client=" + MC.level.getBlockState(new BlockPos(68, y + 1, 68)));
         var light = clone.getLightArray(LightLayer.BLOCK);
         for (int i = 0; i < samples.length; i++) {
             BlockPos pos = samples[i];

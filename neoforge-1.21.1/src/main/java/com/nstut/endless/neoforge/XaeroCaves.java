@@ -1,6 +1,7 @@
 package com.nstut.endless.neoforge;
 
 import com.nstut.endless.heights.EndlessLogicalHeights;
+import com.nstut.endless.heights.EndlessHeights;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
@@ -19,8 +20,16 @@ public final class XaeroCaves {
     // Keep both native sentinel modes and never scan outside logical bounds.
     public static int scanBottom(int dense, int start) {
         if (!EndlessLogicalHeights.isActive() || !EndlessLogicalHeights.contains(start)) return dense;
-        int limit = Math.max(com.nstut.endless.heights.EndlessHeights.getMinBuildHeight(), start - 255);
+        int limit = Math.max(EndlessHeights.getMinBuildHeight(), start - 255);
         return sparse(start) ? limit : Math.min(dense, limit);
+    }
+
+    // Only extend native dense cave detection when its search would cross
+    // the ceiling. Leave native heightmap and manual behavior intact on a miss.
+    public static boolean crossesCeiling(int y) {
+        int top = EndlessHeights.getDenseMaxBuildHeight();
+        return EndlessLogicalHeights.isActive() && y < top && y >= top - 63
+            && EndlessLogicalHeights.contains(top);
     }
 
     public static int start(Level level, double x, int y, double z, int mode, boolean manual) {

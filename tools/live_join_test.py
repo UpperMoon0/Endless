@@ -1193,6 +1193,7 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
         raise ValueError("cold-restart evidence requires phase A or B of a cold-restart scenario")
     markers = (f"ENDLESS_COLD_RESTART_PHASE_{phase}_PASS",) + scenario.required_server_markers
     if scenario.id == "ae2-cold-restart":
+        markers += ("ENDLESS_AE2_LOCATORS_PASS cases=18",)
         markers += tuple(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}" for y in (160, -1000000, 1000000))
     if scenario.id == "active-bearing":
         markers += ("ENDLESS_ACTIVE_BEARING_PASS restart=" + str(phase == "B").lower() + " variants=5 rotating=true",)

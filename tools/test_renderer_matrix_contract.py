@@ -28,7 +28,7 @@ class RendererMatrixContractTest(unittest.TestCase):
             args = jenkins.render_args(row)
             self.assertEqual(args[:4], ["--target", row["target"], "--renderer", row["renderer"]])
         lane = dict(target="fabric-1.21.1", renderer="sodium", backend="sodium-0.8", pin="SMxNOGZ6")
-        valid = dict(lane, head="a"*40, dirty=False, backend="sodium", captures=8)
+        valid = dict(lane, head="a"*40, dirty=False, backend="sodium", captures=10, rendererVersion="0.8.13")
         jenkins.check_render(valid, "a"*40, lane)
         for key, value in (("head","b"*40), ("dirty",True), ("backend","iris"), ("captures",0), ("captures",7), ("captures",9),
                            ("target","neoforge-1.21.1"), ("renderer","embeddium"), ("pin",None),

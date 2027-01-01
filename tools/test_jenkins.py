@@ -25,6 +25,16 @@ class SuiteTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ci.plan(count)
 
+    def test_renderer_override_cannot_reuse_default_receipt(self):
+        for row in ci.RENDERERS:
+            if 'pin' not in row:
+                continue
+            receipt = dict(row, dirty=False, head='a', backend='sodium', captures=len(ci.SHOTS))
+            for wrong in (None, '0.6.13+mc1.21.1', '0.8.130'):
+                with self.assertRaises(ValueError):
+                    ci.check_render(dict(receipt, rendererVersion=wrong), 'a', row)
+            ci.check_render(dict(receipt, rendererVersion='0.8.13+mc1.21.1'), 'a', row)
+
     def test_worker_ports_do_not_overlap(self):
         with ci.worker_port() as first, ci.worker_port() as second:
             self.assertNotEqual(first, second)

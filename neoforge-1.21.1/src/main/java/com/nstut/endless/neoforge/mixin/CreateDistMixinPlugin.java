@@ -13,6 +13,7 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (mixinClassName.endsWith(".JourneySurfaceMixin")
+                || mixinClassName.endsWith(".JourneyCeilingMixin")
                 || mixinClassName.endsWith(".JourneyChunkAccessor")
                 || mixinClassName.endsWith(".JourneyWaypointMixin")
                 || mixinClassName.endsWith(".JourneyBlockMixin")
@@ -45,13 +46,14 @@ public final class CreateDistMixinPlugin implements IMixinConfigPlugin {
             return map != null && map.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("xaeroworldmap") && mod.getVersion().toString().equals("1.47.0"));
         }
-        if (mixinClassName.endsWith(".SableBoundsMixin")) {
+        boolean drawProbe = mixinClassName.endsWith(".SableDrawProbeMixin");
+        if (drawProbe && System.getProperty("endless.test.airborne") == null) return false;
+        if (drawProbe || mixinClassName.endsWith(".SableBoundsMixin")) {
             var sable = net.neoforged.fml.loading.LoadingModList.get().getModFileById("sable");
             return sable != null && sable.getMods().stream().anyMatch(mod ->
                 mod.getModId().equals("sable") && mod.getVersion().toString().equals("2.0.7"));
         }
-        if (!mixinClassName.endsWith(".Ae2ChunkLoadStateMixin")
-                && !mixinClassName.endsWith(".Ae2MenuMixin")) return true;
+        if (!mixinClassName.endsWith(".Ae2ChunkLoadStateMixin")) return true;
         return supportsAe2();
     }
 

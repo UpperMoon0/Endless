@@ -127,7 +127,12 @@ final class AeronauticsTest {
                         .getMethod("sitDown", Level.class, BlockPos.class, Entity.class)
                         .invoke(null, level, anchor.west(), player);
                 }
-                if (player.getVehicle() == null) throw new IllegalStateException("Lost seated player step=" + step);
+                var seat = player.getVehicle();
+                if (seat == null || !seat.getClass().getName().equals("com.simibubi.create.content.contraptions.actors.seat.SeatEntity")
+                        || !seat.hasPassenger(player) || !seat.blockPosition().equals(anchor.west()))
+                    throw new IllegalStateException("Lost craft seat step=" + step + " seat=" + seat + " expected=" + anchor.west());
+                if (step != 0 && player.distanceToSqr(seat) > 4)
+                    throw new IllegalStateException("Passenger detached step=" + step + " seat=" + seat + " player=" + player.position());
                 if (step == 2 && PHASE.equals("A")) {
                     if (Math.abs(pos.y() - 1_000_000) > 10) throw new IllegalStateException("Airborne drift " + pos);
                     physics.getMethod("resetVelocity", body).invoke(pipeline, craft);

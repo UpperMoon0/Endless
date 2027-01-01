@@ -72,7 +72,36 @@ final class MapTerrain {
                 if (worldMap != base + 10 || minimap != base + 10)
                     throw new IllegalStateException("Xaero cave start " + worldMap + " / " + minimap);
                 System.out.println("ENDLESS_XAERO_CAVES base=" + base + " world=" + worldMap + " mini=" + minimap);
+                if (base > 0) {
+                    mc.level.setBlock(glass, Blocks.BARRIER.defaultBlockState(), 18);
+                    data.samples = 0;
+                    int ceiling = data.ceiling(6, 10);
+                    if (ceiling > 200 || data.samples == 0) throw new AssertionError("Unexpected ceiling " + ceiling);
+                    mc.level.setBlock(glass, Blocks.GLASS.defaultBlockState(), 18);
+                    System.out.println("ENDLESS_JOURNEY_CEILING_PASS samples=" + data.samples);
+                }
                 var registries = mc.level.registryAccess();
+                if (base > 0) {
+                    for (var p : BlockPos.betweenClosed(new BlockPos(8, -68, 8), new BlockPos(12, -62, 12))) {
+                        saved.put(p.immutable(), mc.level.getBlockState(p));
+                        var block = p.getY() == -68 ? Blocks.GOLD_BLOCK : p.getY() == -62 ? Blocks.STONE : Blocks.AIR;
+                        mc.level.setBlock(p, block.defaultBlockState(), 18);
+                    }
+                    int start = calculator.getCaving(10.5, -67, 10.5, mc.level);
+                    int miniStart = (int) method.invoke(mini, 10.5, -67.0, 10.5, mc.level);
+                    int bottom = com.nstut.endless.neoforge.XaeroCaves.scanBottom(-64, start);
+                    int low = Math.max(bottom, start + 1 - 32);
+                    if (start != -63 || miniStart != start || low > -68)
+                        throw new AssertionError("Xaero seam scan " + start + "/" + miniStart + " floor=" + low);
+                    var seam = new xaero.map.region.MapBlock();
+                    writer.loadPixel(mc.level, processor.getWorldBlockRegistry(), seam, null,
+                        mc.level.getChunkAt(floor), 10, 10, start, low, true, false, -62, false, false,
+                        registries.registryOrThrow(net.minecraft.core.registries.Registries.BIOME),
+                        false, bottom, new BlockPos.MutableBlockPos());
+                    if (seam.getHeight() != -68 || !seam.getState().is(Blocks.GOLD_BLOCK))
+                        throw new AssertionError("Xaero seam pixel " + seam.getHeight());
+                    System.out.println("ENDLESS_XAERO_SEAM_PASS floor=-68");
+                }
                 var pixel = new xaero.map.region.MapBlock();
                 writer.loadPixel(mc.level, registries.registryOrThrow(net.minecraft.core.registries.Registries.BLOCK),
                     pixel, null, mc.level.getChunkAt(floor), 10, 10, worldMap, worldMap - 31, true, false,
@@ -81,6 +110,28 @@ final class MapTerrain {
                 if (pixel.getHeight() != floor.getY() || !pixel.getState().is(Blocks.GOLD_BLOCK))
                     throw new IllegalStateException("World Map pixel " + pixel.getHeight() + " " + pixel.getState());
                 System.out.println("ENDLESS_XAERO_FLOOR y=" + pixel.getHeight());
+                for (int shift : new int[]{-16, 16}) {
+                    var remote = floor.offset(shift, 0, -shift);
+                    var chunk = mc.level.getChunkAt(remote);
+                    if (chunk.getPos().x != (remote.getX() >> 4) || chunk.getPos().z != (remote.getZ() >> 4))
+                        throw new AssertionError("Map fixture chunk missing at " + remote);
+                    var expectedBlock = shift < 0 ? Blocks.DIAMOND_BLOCK : Blocks.EMERALD_BLOCK;
+                    saved.put(remote, mc.level.getBlockState(remote));
+                    mc.level.setBlock(remote, expectedBlock.defaultBlockState(), 18);
+                    if (!chunk.getBlockState(floor).is(expectedBlock))
+                        throw new AssertionError("Local sample mismatch " + remote + " global=" + mc.level.getBlockState(remote));
+                    var tile = new xaero.map.region.MapBlock();
+                    writer.loadPixel(mc.level, processor.getWorldBlockRegistry(), tile, null,
+                        chunk, 10, 10, worldMap, worldMap - 31, true, false, base + 16, false, false,
+                        registries.registryOrThrow(net.minecraft.core.registries.Registries.BIOME),
+                        false, worldMap - 255, new BlockPos.MutableBlockPos());
+                    if (tile.getHeight() != remote.getY() || !tile.getState().is(expectedBlock))
+                        throw new AssertionError("Wrong Xaero chunk at " + remote + " " + tile.getState());
+                    mc.level.setBlock(remote, Blocks.WATER.defaultBlockState(), 18);
+                    if (chunk.getFluidState(floor).isEmpty() || chunk.getFluidState(10, floor.getY(), 10).isEmpty())
+                        throw new AssertionError("Wrong fluid chunk at " + remote);
+                }
+                System.out.println("ENDLESS_XAERO_REMOTE_PASS base=" + base);
                 int roof = mc.level.getChunkAt(floor).getHeight(
                     net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, 10, 10);
                 writer.loadPixel(mc.level, processor.getWorldBlockRegistry(), pixel, null,

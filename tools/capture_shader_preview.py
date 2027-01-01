@@ -46,7 +46,8 @@ shots += [
 ]
 if args.fixture_only:
     shots = [shot for shot in shots if 'fixtureY' in shot and not shot.get('edit')]
-    shots += [dict(name='fixture-nether', eye=[80, 519, 80], target=[66, 513, 66], fixtureY=512, dimension='minecraft:the_nether'),
+    shots += [dict(name='fixture-dense-return', eye=[80, 199, 80], target=[66, 193, 66], fixtureY=192),
+              dict(name='fixture-nether', eye=[80, 519, 80], target=[66, 513, 66], fixtureY=512, dimension='minecraft:the_nether'),
               dict(name='fixture-dimension-return', eye=[80, 327, 80], target=[66, 321, 66], fixtureY=320, dimension='minecraft:overworld'),
               dict(name='fixture-return', eye=[80, 327, 80], target=[66, 321, 66], fixtureY=320),
               dict(name='fixture-reload', eye=[80, 1_000_007, 80], target=[66, 1_000_001, 66], fixtureY=1_000_000, reload=True),

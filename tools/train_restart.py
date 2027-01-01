@@ -29,7 +29,7 @@ def run(target, lane):
         if phase == "B":
             required += (f"ENDLESS_CREATE_TRAIN_CASE_PASS y={LANES[lane]} ",)
         live.run_live_session(ROOT, target, target, case, 300, env, required,
-                              ("ENDLESS_TRAIN_RESTART_CLIENT_PASS", "ENDLESS_TRAIN_FRAME_PASS", f"ENDLESS_TRAIN_VISUAL_PASS y={LANES[lane]} ") if phase == "B" else ())
+                              ("ENDLESS_TRAIN_RESTART_CLIENT_PASS", "ENDLESS_TRAIN_FRAME_PASS", f"ENDLESS_TRAIN_STATION_VISUAL_PASS y={LANES[lane]}", f"ENDLESS_TRAIN_VISUAL_PASS y={LANES[lane]} ") if phase == "B" else ())
         live.wait_for_world_shutdown(ROOT / target / "run/live-join/server/live-join-world")
         log = (ROOT / "build/live-join-evidence" / target / case.id / "server.log").read_text(encoding="utf8")
         ids.append(identity(log, required[0]))

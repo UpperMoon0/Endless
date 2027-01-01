@@ -22,7 +22,7 @@ class RenderSmokeTest(unittest.TestCase):
         self.request = {'shots': [{'name': 'fixture-1000000'}]}
         self.record = dict(file='fixture-1000000.png', fixtureY=1_000_000,
                            embeddium=True, oculus=False, shadersActive=False, dimension='minecraft:overworld',
-                           width=640, height=360, sampledColors=100, markerPixels=30,
+                           width=640, height=360, sampledColors=100, markerPixels=30, chestPixels=7,
                            frameTimeP95Ms=12, renderThreadAllocatedBytes=1024,
                            compatibilityRegressions='dense roof edits, complete mesh output, '
                            'unload/cancel/late upload, distant sky page/removal, snapshot halo')
@@ -79,7 +79,7 @@ class RenderSmokeTest(unittest.TestCase):
             smoke.validate(self.root, self.request, False)
 
     def test_rejects_wrong_renderer_and_blank_frame(self):
-        for changes in (dict(oculus=True), dict(embeddium=False), dict(shadersActive=True), dict(sampledColors=1), dict(markerPixels=0)):
+        for changes in (dict(oculus=True), dict(embeddium=False), dict(shadersActive=True), dict(sampledColors=1), dict(markerPixels=0), dict(chestPixels=0)):
             saved = self.record.copy()
             self.record.update(changes)
             self.write()

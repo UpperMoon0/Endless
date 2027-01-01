@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 import live_join_test
-from render_smoke_test import SHOTS
+from render_smoke_test import SHOTS, verify_renderer_version
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("fabric-1.20.1", "forge-1.20.1", "fabric-1.21.1", "neoforge-1.21.1", "neoforge-26.1.2")
@@ -122,6 +122,7 @@ def render_args(row):
 
 
 def check_render(receipt, head, row):
+    verify_renderer_version(row['target'], row['renderer'], row.get('pin'), [receipt.get('rendererVersion')])
     if (receipt["head"] != head or receipt["dirty"] is not False or
             receipt["backend"] != row["backend"].split("-")[0] or receipt["captures"] != len(SHOTS) or
             any(receipt.get(key) != row.get(key) for key in ("target", "renderer", "pin", "oculus_pin"))):

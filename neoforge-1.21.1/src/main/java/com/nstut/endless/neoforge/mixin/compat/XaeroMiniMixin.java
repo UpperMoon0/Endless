@@ -28,7 +28,7 @@ public abstract class XaeroMiniMixin {
     @ModifyExpressionValue(method = "loadBlockColor", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/level/Level;getMinBuildHeight()I"), require = 1)
     private int endless$min(int dense, @Local(argsOnly = true, ordinal = 11) int start) {
-        return XaeroCaves.sparse(start) ? start - 255 : dense;
+        return XaeroCaves.scanBottom(dense, start);
     }
 
     @ModifyExpressionValue(method = "loadBlockColor", at = @At(value = "INVOKE",

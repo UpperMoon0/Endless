@@ -84,6 +84,12 @@ public final class LiveCreateTrainServerTest {
                     level.setBlock(p, p.getY() == origin().getY() - 1 ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18);
                 for (int z = -72; z <= 40; z++) level.setBlock(origin().south(z), value(block("track"), "shape", "zo"), 3);
                 station(level, origin()); station(level, destination());
+                if ("A".equals(RESTART)) {
+                    // Leave real stationary machines beside the track for the next JVM.
+                    var shaft = origin().offset(4, HEIGHTS[lane] < 0 ? -3 : 4, -5);
+                    level.setBlock(shaft, block("shaft"), 3);
+                    level.setBlock(shaft.north(2), block("elevator_pulley"), 3);
+                }
                 postbox(level, origin().east(4), origin().east(3), "Endless-source-" + HEIGHTS[lane]);
                 postbox(level, destination().east(4), destination().east(3), "Endless-mail-" + HEIGHTS[lane]);
                 postbox(level, destination().east(4).north(), destination().east(3), "Endless-wrong-" + HEIGHTS[lane]);

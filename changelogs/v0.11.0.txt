@@ -4,6 +4,7 @@ Endless 0.11.0
 - Light Create elevator belts across section boundaries when a pulley or its belt reaches sparse space.
 - Preserve full block positions for AE2 terminal interactions and chunk tickets on NeoForge 1.21.1.
 - Keep JourneyMap cave floors, waypoint destinations and Xaero map heights aligned with sparse builds on NeoForge 1.21.1.
+- Read the correct chunk when mapping sparse terrain outside the origin, keep cave floors visible just below Y -64 and skip long air gaps when JourneyMap checks ceilings.
 - Respect C2Chunk's configured terrain range on NeoForge 1.21.1. Keep the original terrain settings when reopening an existing world.
 - Keep Aeronautics assemblies within the active Endless range when Sable uses its default removal bounds. Custom removal bounds still apply.
 - Preserve the supported range from Y -8,000,000 to 7,999,999. Force-loading a chunk keeps its horizontal column active without allocating every vertical section.

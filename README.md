@@ -120,7 +120,7 @@ Display-link/redstone-link full-position persistence, arm interaction initializa
 - JourneyMap 6.0.12 follows the active build range for waypoint readiness and cave slices. The surface map shows the highest roof in the column. Use cave mode to see lower floors.
 - Xaero's Minimap 26.6.0 and World Map 1.47.0 use a local roof search up to 64 blocks above a sparse player. Taller open spaces can stay in surface mode. World Map preserves full pixel heights in memory and writes corrections alongside the standard multiplayer region data. Rewriting a region with an older reader can discard those corrections.
 - AE2 19.2.20 preserves separate ticket owners and terminal locations even when two blocks share a packed vanilla position. FTB Chunks claims cover the horizontal column at every height.
-- C2Chunk 0.0.6 sets the dense terrain interval. Keep that setting consistent with the saved world. Sable 2.0.7 uses the active bounds for Aeronautics 1.3.2 when its original removal limits are unchanged.
+- C2Chunk 0.0.6 sets the dense terrain interval. Match the saved world’s terrain interval on every C2Chunk client. Endless rejects mismatched client bounds before login. Sable 2.0.7 uses the active bounds for Aeronautics 1.3.2 when its original removal limits are unchanged.
 
 See [compatibility tests and limitations](TESTING.md) for the tested combinations.
 
@@ -170,11 +170,11 @@ Run one loader explicitly:
 ./gradlew runNeoForge2612Server
 ```
 
-Use `./gradlew testAllVersions` for shared/version-specific unit tests and the NeoForge-backed allocator storage regression. Build release artifacts per Minecraft line (for example `:fabric-1.20.1:build :forge-1.20.1:build`, then the 1.21.1 targets in a separate Gradle invocation); Loom production transforms for different Minecraft mapping sets are intentionally isolated.
+Use `./gradlew testAllVersions` for shared/version-specific unit tests and the NeoForge-backed allocator storage regression. Run `python tools/jenkins.py validate` to build all five targets in one Gradle invocation, run the harness and verify the packaged jars.
 
 The live-join CI matrix starts real Fabric and Forge dedicated servers and clients. The extended scenario uses a configured `[-1024,1024)` logical range over a vanilla-sized dense core, exercises blocks, fluid, block entities, POIs, lighting, persistence, rendering and player travel at both configured sparse edges, executes real `/setblock` commands at and just outside those limits, and loads canonical Waystones+Balm artifacts to verify high-Y Waystone placement/manager/client state.
 
-The release gate contains **44 required live cells**: 16 Fabric/Forge 1.20.1 core cells, 19 Create cells across Forge 1.20.1 and NeoForge 1.21.1, three port-runtime cells for Fabric 1.21.1 / NeoForge 1.21.1 / NeoForge 26.1.2, and six same-JVM rejoin cells covering all three modern targets. Each modern target tests both a migrated legacy `[-2032,2032)` dense save at Y=1,000,000 and a fresh `[-8,000,000,8,000,000)` world at Y=6,000,000. The reopen oracle validates generic vanilla block entities (chest, ender chest and shulker box) with full XYZ keys and requires them to enter a completed render section after save/close/reopen, without any interaction-triggered refresh. Both modern rejoin scenarios run at render distance 12 and also require visible solid geometry for ordinary blocks in two separate sections, including one without block entities.
+The release gate contains **62 live cases and 15 renderer configurations**. See [the test matrix](TESTING.md) for coverage and `python tools/jenkins.py plan --workers 8` for the current split. Each modern target tests both a migrated legacy `[-2032,2032)` dense save at Y=1,000,000 and a fresh `[-8,000,000,8,000,000)` world at Y=6,000,000. The reopen oracle validates generic vanilla block entities (chest, ender chest and shulker box) with full XYZ keys and requires them to enter a completed render section after save/close/reopen, without any interaction-triggered refresh. Both modern rejoin scenarios run at render distance 12 and also require visible solid geometry for ordinary blocks in two separate sections, including one without block entities.
 
 ## Generated sections
 

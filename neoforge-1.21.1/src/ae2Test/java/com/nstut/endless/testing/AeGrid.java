@@ -63,12 +63,45 @@ public final class AeGrid {
         if (age == 120) System.out.println("ENDLESS_AE2_GRID_PASS phase=" + phase + " y=" + pos.getY());
     }
 
+    // Exercise both native AE2 records after the shared FriendlyByteBuf mixin has loaded.
+    private static void checkMenuPositions() {
+        var buf = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            for (String name : new String[]{"BlockEntityLocator", "PartLocator"}) {
+                var type = Class.forName("appeng.menu.locator." + name);
+                var ctor = type.getDeclaredConstructors()[0];
+                var read = type.getDeclaredMethod("readFromPacket", net.minecraft.network.FriendlyByteBuf.class);
+                var write = type.getDeclaredMethod("writeToPacket", net.minecraft.network.FriendlyByteBuf.class);
+                ctor.setAccessible(true);
+                read.setAccessible(true);
+                write.setAccessible(true);
+                for (int y : new int[]{-8_000_000, -1_000_000, -2049, -2048, 576, 2047, 2048, 1_000_000, 7_999_999}) {
+                    var pos = new BlockPos(-17, y, 42);
+                    var locator = name.equals("PartLocator")
+                        ? ctor.newInstance(pos, net.minecraft.core.Direction.WEST) : ctor.newInstance(pos);
+                    write.invoke(locator, buf);
+                    if (y >= -2048 && y < 2048 && buf.getLong(buf.readerIndex()) != pos.asLong())
+                        throw new IllegalStateException("Altered vanilla menu position " + locator);
+                    buf.writeByte(4);
+                    if (!locator.equals(read.invoke(null, buf)) || buf.readByte() != 4 || buf.isReadable())
+                        throw new IllegalStateException("AE2 locator mismatch " + locator);
+                }
+            }
+            System.out.println("ENDLESS_AE2_LOCATORS_PASS cases=18");
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException("Cannot verify AE2 menu positions", ex);
+        } finally {
+            buf.release();
+        }
+    }
+
     private static void terminal(ServerLevel level, String phase, int age) {
         var player = level.players().getFirst();
         var pos = new BlockPos(10, 1_000_000, 10);
         var side = net.minecraft.core.Direction.WEST;
         if (age == 0) {
             level.setBlockAndUpdate(pos.west(2).below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+            checkMenuPositions();
             player.teleportTo(8.5, pos.getY(), 10.5);
         }
         if (age == 25) {

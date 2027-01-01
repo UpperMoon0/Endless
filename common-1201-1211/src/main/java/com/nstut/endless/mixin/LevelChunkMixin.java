@@ -31,11 +31,20 @@ public abstract class LevelChunkMixin {
     @Invoker("updateBlockEntityTicker")
     protected abstract void endless$updateBlockEntityTicker(BlockEntity blockEntity);
 
+    // LevelChunk indexes X/Z within itself. Map writers pass local coordinates,
+    // while normal world lookups pass absolute positions. Keep the common path allocation-free.
+    @org.spongepowered.asm.mixin.Unique
+    private static BlockPos endless$inChunk(LevelChunk chunk, BlockPos pos) {
+        int x = chunk.getPos().getMinBlockX() + (pos.getX() & 15);
+        int z = chunk.getPos().getMinBlockZ() + (pos.getZ() & 15);
+        return x == pos.getX() && z == pos.getZ() ? pos : new BlockPos(x, pos.getY(), z);
+    }
+
     @Inject(method = "getBlockState", at = @At("HEAD"), cancellable = true)
     private void endless$getBlockState(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {
         LevelChunk self = (LevelChunk) (Object) this;
         if (EndlessVerticalEngine.isExtendedY(self.getLevel(), pos.getY())) {
-            cir.setReturnValue(EndlessVerticalEngine.world(self.getLevel()).getBlockState(pos));
+            cir.setReturnValue(EndlessVerticalEngine.world(self.getLevel()).getBlockState(endless$inChunk(self, pos)));
         }
     }
 
@@ -44,7 +53,7 @@ public abstract class LevelChunkMixin {
     private void endless$getFluidState(BlockPos pos, CallbackInfoReturnable<FluidState> cir) {
         LevelChunk self = (LevelChunk) (Object) this;
         if (EndlessVerticalEngine.isExtendedY(self.getLevel(), pos.getY())) {
-            cir.setReturnValue(EndlessVerticalEngine.world(self.getLevel()).getFluidState(pos));
+            cir.setReturnValue(EndlessVerticalEngine.world(self.getLevel()).getFluidState(endless$inChunk(self, pos)));
         }
     }
 
@@ -53,7 +62,8 @@ public abstract class LevelChunkMixin {
     private void endless$getFluidState(int x, int y, int z, CallbackInfoReturnable<FluidState> cir) {
         LevelChunk self = (LevelChunk) (Object) this;
         if (EndlessVerticalEngine.isExtendedY(self.getLevel(), y)) {
-            cir.setReturnValue(EndlessVerticalEngine.world(self.getLevel()).getFluidState(new BlockPos(x, y, z)));
+            cir.setReturnValue(EndlessVerticalEngine.world(self.getLevel()).getFluidState(new BlockPos(
+                self.getPos().getMinBlockX() + (x & 15), y, self.getPos().getMinBlockZ() + (z & 15))));
         }
     }
 

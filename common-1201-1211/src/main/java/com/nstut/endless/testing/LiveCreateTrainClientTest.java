@@ -19,6 +19,28 @@ public final class LiveCreateTrainClientTest {
     private static int ticks, lastButtonAt = -100;
     private LiveCreateTrainClientTest() {}
     private static boolean movingVisual;
+    private static boolean stationVerified;
+
+    // Observe naturally recreated Flywheel instances. The client never places
+    // or queues these block entities, which were saved by the previous JVM.
+    private static boolean stationReady(Minecraft mc, int y) throws ReflectiveOperationException {
+        var pos = new net.minecraft.core.BlockPos(84, y + (y < 0 ? -3 : 4), 99);
+        var shaft = mc.level.getBlockEntity(pos);
+        var pulley = mc.level.getBlockEntity(pos.north(2));
+        if (shaft == null || pulley == null) return false;
+        var api = Class.forName("dev.engine_room.flywheel.api.visualization.VisualizationManager");
+        Object manager = api.getMethod("get", net.minecraft.world.level.LevelAccessor.class).invoke(null, mc.level);
+        if (manager == null) return false;
+        Object blocks = manager.getClass().getMethod("blockEntities").invoke(manager);
+        var storage = blocks.getClass().getMethod("getStorage").invoke(blocks);
+        var visuals = (Map<?, ?>) field(storage, "visuals");
+        Object shaftVisual = visuals.get(shaft), pulleyVisual = visuals.get(pulley);
+        if (shaftVisual == null || pulleyVisual == null) return false;
+        var origin = (net.minecraft.core.Vec3i) api.getMethod("renderOrigin").invoke(manager);
+        var model = field(shaftVisual, "rotatingModel");
+        return ((Number) field(model, "y")).floatValue() == pos.getY() - origin.getY()
+            && (long) field(pulleyVisual, "topSection") == SectionPos.of(pos.north(2)).asLong();
+    }
     private static Object structure;
     private static int frames;
     private static int[] shown, hidden;
@@ -118,6 +140,12 @@ public final class LiveCreateTrainClientTest {
             mc.player.setXRot(48);
             boolean travelled = entity.position().distanceTo(first) >= 16;
             int height = java.util.Arrays.stream(LiveCreateTrainServerTest.HEIGHTS).filter(y -> Math.abs(y-entity.getY()) < 4).findFirst().orElseThrow();
+            if (!stationVerified && "B".equals(LiveCreateTrainServerTest.RESTART)) {
+                if (stationReady(mc, height)) {
+                    stationVerified = true;
+                    System.out.println("ENDLESS_TRAIN_STATION_VISUAL_PASS y=" + height);
+                } else if (travelled) throw new IllegalStateException("Missing station shaft or elevator visual after rejoin at " + height);
+            }
             Object carriage = entity.getClass().getMethod("getCarriage").invoke(entity);
             Object train = carriage.getClass().getField("train").get(carriage), graph = train.getClass().getField("graph").get(train);
             if (graph == null) return;

@@ -388,13 +388,22 @@ public final class LiveSameJvmRejoinTest {
         setStage(Stage.WAIT_PLACEMENT);
     }
 
+    private static boolean waitingForMapChunks(Minecraft mc) {
+        if (!Boolean.getBoolean("endless.test.waypoints")) return false;
+        var chunks = mc.level.getChunkSource();
+        var full = net.minecraft.world.level.chunk.status.ChunkStatus.FULL;
+        if (chunks.getChunk(-1, 1, full, false) != null && chunks.getChunk(1, -1, full, false) != null) return false;
+        requireStageWithin(mc, 1200, "adjacent map chunks did not arrive");
+        return true;
+    }
+
     private static void waypoints(boolean create) {
         if (!Boolean.getBoolean("endless.test.waypoints")) return;
         try {
             Class.forName("com.nstut.endless.testing.MapWaypoints")
                 .getMethod("check", boolean.class).invoke(null, create);
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Waypoint check failed", e);
+            throw new IllegalStateException("Map check failed: " + (e.getCause() == null ? e : e.getCause()), e);
         }
     }
 
@@ -417,6 +426,7 @@ public final class LiveSameJvmRejoinTest {
             fail(mc, "placement", " integrated server disappeared");
             return;
         }
+        if (waitingForMapChunks(mc)) return;
         waypoints(true);
         System.out.println(PLACEMENT_MARKER + " target=" + TARGET + " mode=serverSparseEdit server=true clientSynced=true");
         if (!saveTaskQueued) {
@@ -597,6 +607,7 @@ public final class LiveSameJvmRejoinTest {
                     + " dense=" + denseCanaryDiagnostic(mc));
             return;
         }
+        if (waitingForMapChunks(mc)) return;
         verifyDenseCanary(mc.level, "client ground return");
         System.out.println("ENDLESS_SAME_JVM_DENSE_CHUNK_PASS targetChunk=0,0 densePreserved=true viewArea=true renderGraph=true");
         waypoints(false);

@@ -7,17 +7,18 @@
   "mixins": [
     "ShutdownUnloadsMixin",
     "compat.Ae2ChunkLoadStateMixin",
-    "compat.Ae2MenuMixin",
     "compat.SableBoundsMixin",
     "compat.CreateBlockHelperMixin",
     "compat.CreateSymmetryMirrorDistMixin",
     "compat.CreateMinecartAttachmentMixin"
   ],
   "client": [
+    "compat.SableDrawProbeMixin",
     "compat.JourneyWaypointMixin",
     "compat.JourneyCaveMixin",
     "compat.JourneyChunkAccessor",
     "compat.JourneySurfaceMixin",
+    "compat.JourneyCeilingMixin",
     "compat.JourneyBlockMixin",
     "compat.JourneySliceMixin",
     "compat.XaeroRoofMixin",

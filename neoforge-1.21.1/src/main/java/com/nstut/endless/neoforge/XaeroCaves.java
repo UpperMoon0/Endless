@@ -15,6 +15,14 @@ public final class XaeroCaves {
         return EndlessLogicalHeights.isActive() && EndlessLogicalHeights.isSparseBuildHeight(y);
     }
 
+    // A player below the dense floor can have a cave start just inside it.
+    // Keep both native sentinel modes and never scan outside logical bounds.
+    public static int scanBottom(int dense, int start) {
+        if (!EndlessLogicalHeights.isActive() || !EndlessLogicalHeights.contains(start)) return dense;
+        int limit = Math.max(com.nstut.endless.heights.EndlessHeights.getMinBuildHeight(), start - 255);
+        return sparse(start) ? limit : Math.min(dense, limit);
+    }
+
     public static int start(Level level, double x, int y, double z, int mode, boolean manual) {
         int radius = mode < 0 ? 1 : Math.max(0, mode - 1);
         int start = y + 3;

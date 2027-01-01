@@ -15,6 +15,21 @@ final class RendererRegression {
     static Map<String,Object> measurements() { return new LinkedHashMap<>(metrics); }
     static void queue(Object manager, int x, int z) { call(manager, "endless$queueDenseSkyColumns", x,z); }
     static int flush(Object manager) { return (int)call(manager,"endless$flushDenseSkyColumns"); }
+    private static Object executeMesh(Object manager, Object task, Object token) throws ClassNotFoundException {
+        var build = field(call(manager, "getBuilder"), "localContext");
+        if (!prefix().startsWith("org.embeddedt")) return call(task, "execute", build, token);
+        // NeoForge Embeddium reads this binding when meshing fluids outside the worker pool.
+        var global = Class.forName(prefix() + ".render.chunk.compile.GlobalChunkBuildContext");
+        call(global, "setMainThread");
+        var previous = call(global, "get");
+        call(global, "bindMainThread", build);
+        try {
+            return call(task, "execute", build, token);
+        } finally {
+            call(global, "bindMainThread", previous);
+        }
+    }
+
     static void verify(int y) throws Exception {
         metrics.clear();
         LodGpuRegression.verify();
@@ -39,7 +54,7 @@ final class RendererRegression {
         var tokenClass=Class.forName(prefix()+".util.task.CancellationToken");
         var token=java.lang.reflect.Proxy.newProxyInstance(tokenClass.getClassLoader(),new Class<?>[]{tokenClass},(proxy,method,args)->method.getReturnType()==boolean.class ? false : null);
         long start=System.nanoTime();
-        var output=call(task,"execute",field(call(manager,"getBuilder"),"localContext"),token);
+        var output=executeMesh(manager, task, token);
         if(output==null) throw new IllegalStateException("Complete meshing was cancelled");
         try {
             var meshes=(Map<?,?>)field(output,"meshes");
@@ -63,7 +78,7 @@ final class RendererRegression {
             if(y>=320)verifyDistantSkyPage(mc,origin);
         }
     }
-    private static void verifyChunkRemoval(Object manager, Section node, Object task, Class<?> tokenClass, Object lateOutput) {
+    private static void verifyChunkRemoval(Object manager, Section node, Object task, Class<?> tokenClass, Object lateOutput) throws ClassNotFoundException {
         var departing=sections(manager).stream().filter(n->n.getChunkX()==4&&n.getChunkZ()==4).toList();
         if(departing.size()!=32) throw new IllegalStateException("Unbounded lifecycle column");
         int[] polls = {0};
@@ -82,7 +97,7 @@ final class RendererRegression {
             catch (IllegalStateException missing) { if (!missing.getMessage().startsWith("Missing native method")) throw missing; }
         }
         try {
-            var cancelledOutput = call(task, "execute", field(call(manager, "getBuilder"), "localContext"), cancellation);
+            var cancelledOutput = executeMesh(manager, task, cancellation);
             if (cancelledOutput != null) { destroy(cancelledOutput); throw new IllegalStateException("Active native meshing ignored cancellation"); }
             if (polls[0] < 2 || departing.stream().anyMatch(n->!n.isDisposed()) || section(manager,4,node.getChunkY(),4)!=null)
                 throw new IllegalStateException("Chunk unload retained native nodes or did not enter meshing");

@@ -10,6 +10,7 @@ import org.embeddedt.embeddium.impl.render.EmbeddiumWorldRenderer;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSectionManager;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildContext;
+import org.embeddedt.embeddium.impl.render.chunk.compile.GlobalChunkBuildContext;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildOutput;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.util.task.CancellationToken;
@@ -120,9 +121,13 @@ final class EmbeddiumSortRegression {
     }
 
     private static void verifyCompleteMesh(Minecraft mc, RenderSectionManager manager, ChunkRenderContext context, SectionPos origin) throws Exception {
+        // Direct task execution bypasses the binding Embeddium supplies to fluid renderers.
+        GlobalChunkBuildContext.setMainThread();
+        var previous = GlobalChunkBuildContext.get();
         var build = new ChunkBuildContext(mc.level, (ChunkVertexType) field(manager, "vertexType"));
         int oldFailures = 0;
         try {
+            GlobalChunkBuildContext.bindMainThread(build);
             for (double fraction : new double[] {1.49, 1.51}) {
                 Vec3 camera = new Vec3(67.5, origin.minBlockY() + fraction, 66.5);
                 var task = new ChunkBuilderMeshingTask(new RenderSection(null, origin.getX(), origin.getY(), origin.getZ()), context, 0)
@@ -150,7 +155,10 @@ final class EmbeddiumSortRegression {
                     } finally { expected.free(); legacy.free(); }
                 } finally { output.delete(); }
             }
-        } finally { build.cleanup(); }
+        } finally {
+            GlobalChunkBuildContext.bindMainThread(previous);
+            build.cleanup();
+        }
         if (Math.abs(origin.minBlockY()) >= 1_000_000 && oldFailures == 0) {
             throw new IllegalStateException("Full-mesh precision fixture failed to expose the old sorter");
         }

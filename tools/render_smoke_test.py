@@ -204,6 +204,8 @@ def main() -> None:
             dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip())
             (output / 'pass.json').write_text(json.dumps({
                 'head': head, 'dirty': dirty, 'backend': backend, 'captures': len(records),
+                'target': args.target, 'renderer': args.renderer,
+                'pin': args.sodium_pin, 'oculus_pin': args.oculus_pin,
                 'shaderScope': ('Complementary active' if args.shader_pack else
                     ('Iris loaded with shaders disabled' if args.iris else
                      ('Oculus loaded with shaders disabled' if args.oculus else 'Shader loader absent'))),

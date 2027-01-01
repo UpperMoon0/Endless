@@ -27,11 +27,14 @@ class RendererMatrixContractTest(unittest.TestCase):
         for row in jenkins.RENDERERS:
             args = jenkins.render_args(row)
             self.assertEqual(args[:4], ["--target", row["target"], "--renderer", row["renderer"]])
-        valid = dict(head="a"*40, dirty=False, backend="sodium", captures=10)
-        jenkins.check_render(valid, "a"*40, "sodium")
-        for key, value in (("head","b"*40), ("dirty",True), ("backend","iris"), ("captures",0)):
+        lane = dict(target="fabric-1.21.1", renderer="sodium", backend="sodium-0.8", pin="SMxNOGZ6")
+        valid = dict(lane, head="a"*40, dirty=False, backend="sodium", captures=10)
+        jenkins.check_render(valid, "a"*40, lane)
+        for key, value in (("head","b"*40), ("dirty",True), ("backend","iris"), ("captures",0),
+                           ("target","neoforge-1.21.1"), ("renderer","embeddium"), ("pin",None),
+                           ("oculus_pin","unexpected")):
             with self.assertRaises(ValueError):
-                jenkins.check_render({**valid, key:value}, "a"*40, "sodium")
+                jenkins.check_render({**valid, key:value}, "a"*40, lane)
         for scenario in (
             "fixture--80", "fixture-512", "fixture-1000000",
             "fixture-reload", "12-fixture-edit",

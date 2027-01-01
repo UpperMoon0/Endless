@@ -3,7 +3,17 @@ package com.nstut.endless.testing;
 import dev.ftb.mods.ftbchunks.api.FTBChunksAPI;
 import dev.ftb.mods.ftbchunks.api.Protection;
 import dev.ftb.mods.ftblibrary.math.ChunkDimPos;
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 
@@ -26,9 +36,30 @@ public final class FtbTicket {
             owner.unclaim(source, chunk, false);
             if (manager.getChunk(chunk) != null) throw new IllegalStateException("FTB claim not removed");
         } else if (operation.equals("edit")) {
+            var guest = FakePlayerFactory.get(level, new GameProfile(
+                UUID.fromString("dfef198b-e9bf-4614-9ef1-2b51734b77cb"), "TicketGuest"));
+            if (claimed.getTeamData().isTeamMember(guest.getUUID())
+                || !manager.shouldPreventInteraction(guest, InteractionHand.MAIN_HAND, pos, Protection.EDIT_BLOCK, null)
+                || !manager.shouldPreventInteraction(guest, InteractionHand.MAIN_HAND, pos, Protection.INTERACT_BLOCK, null))
+                throw new IllegalStateException("Outside automation could modify claim at " + pos);
             if (manager.shouldPreventInteraction(player, InteractionHand.MAIN_HAND, pos, Protection.EDIT_BLOCK, null)
                 || manager.shouldPreventInteraction(player, InteractionHand.MAIN_HAND, pos, Protection.INTERACT_BLOCK, null))
                 throw new IllegalStateException("Claim owner denied access at " + pos);
+            var target = pos.south(2);
+            if (!level.isEmptyBlock(target)) throw new IllegalStateException("Occupied fixture " + target);
+            var previous = player.getMainHandItem();
+            try {
+                var stack = new ItemStack(Items.GLASS);
+                player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                var hit = new BlockHitResult(Vec3.atCenterOf(target), Direction.UP, target, false);
+                var placed = stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+                if (!placed.consumesAction() || !level.getBlockState(target).is(Blocks.GLASS)
+                    || !player.gameMode.destroyBlock(target) || !level.isEmptyBlock(target))
+                    throw new IllegalStateException("Claimed placement/break failed at " + target);
+            } finally {
+                player.setItemInHand(InteractionHand.MAIN_HAND, previous);
+            }
+            System.out.println("ENDLESS_FTB_EDIT_PASS y=" + pos.getY() + " guestAutomationDenied=true");
         }
     }
 }

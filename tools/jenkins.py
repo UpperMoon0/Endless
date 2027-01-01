@@ -91,9 +91,10 @@ def render_args(row):
     return args
 
 
-def check_render(receipt, head, backend):
+def check_render(receipt, head, row):
     if (receipt["head"] != head or receipt["dirty"] is not False or
-            receipt["backend"] != backend or receipt["captures"] <= 0):
+            receipt["backend"] != row["backend"].split("-")[0] or receipt["captures"] <= 0 or
+            any(receipt.get(key) != row.get(key) for key in ("target", "renderer", "pin", "oculus_pin"))):
         raise ValueError("Invalid native framebuffer receipt")
 
 
@@ -107,7 +108,7 @@ def render():
         try:
             run(sys.executable, "tools/render_smoke_test.py", *render_args(row))
             new, = set(output.glob("*/pass.json")) - before
-            check_render(json.loads(new.read_text()), head, row["backend"].split("-")[0])
+            check_render(json.loads(new.read_text()), head, row)
             receipts.append(dict(lane=row, path=str(new.relative_to(output))))
         except (subprocess.CalledProcessError, ValueError, KeyError):
             failures.append(row)
@@ -125,8 +126,7 @@ def bundle():
             or len({r["path"] for r in records}) != len(RENDERERS)):
         raise ValueError("Framebuffer matrix differs")
     for record in records:
-        check_render(json.loads((frames / record["path"]).read_text()), head,
-                     record["lane"]["backend"].split("-")[0])
+        check_render(json.loads((frames / record["path"]).read_text()), head, record["lane"])
     version = mod_version()
     output = ROOT / "release-output"
     output.mkdir(exist_ok=False)

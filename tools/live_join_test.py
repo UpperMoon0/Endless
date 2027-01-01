@@ -1120,6 +1120,8 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
         markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
     if scenario.id == "ftb-cold-restart":
         markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
+        markers += tuple(f"ENDLESS_FTB_EDIT_PASS y={y} guestAutomationDenied=true"
+                         for y in (160, -1000000, 1000000))
     if phase == "A" and scenario.create:
         markers += ("ENDLESS_CREATE_MOVING_RESTART_PREPARED", "ENDLESS_CREATE_FACTORY_RESTART_PREPARED", "ENDLESS_CREATE_LOGISTICS_RESTART_PREPARED", "ENDLESS_CREATE_GANTRY_RESTART_PREPARED", "ENDLESS_CREATE_CLOCKWORK_RESTART_PREPARED", "ENDLESS_CREATE_CART_RESTART_PREPARED",)
     if phase == "B" and scenario.create:

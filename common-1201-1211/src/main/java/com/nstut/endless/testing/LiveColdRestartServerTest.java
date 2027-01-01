@@ -154,6 +154,7 @@ public final class LiveColdRestartServerTest {
     private static int gridStart = -1;
     private static int started = -1;
     private static boolean released;
+    private static boolean revisiting;
     private static boolean ticketDone;
 
     /** Exercise real hopper transfers and scheduled lamp shutoff away from spawn and the client. */
@@ -166,6 +167,13 @@ public final class LiveColdRestartServerTest {
         var chunk = level.getChunk(REMOTE, REMOTE);
         require(chunk.getSections().length == 40 && chunk.getMinBuildHeight() == -192,
             "unexpected C2Chunk dedicated layout");
+        int nonAir = 0;
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                if (!chunk.getBlockState(new BlockPos(REMOTE * 16 + x, 0, REMOTE * 16 + z)).isAir()) nonAir++;
+            }
+        }
+        require(nonAir > 0, "C2Chunk generated only air at Y 0");
         for (int y : new int[]{-193, -192, -65, 320, 447, 448}) {
             BlockPos edge = new BlockPos(2060, y, 2060);
             if (seed) level.setBlockAndUpdate(edge, Blocks.GOLD_BLOCK.defaultBlockState());
@@ -177,9 +185,19 @@ public final class LiveColdRestartServerTest {
         boolean modTicket = Boolean.getBoolean("endless.test.ftb");
         if (ticketDone) return true;
         boolean restart = phase.equalsIgnoreCase("B");
+        boolean ae2 = Boolean.getBoolean("endless.test.ae2Grid");
         require(ticks < 900, "remote ticket timeout phase=" + phase + " released=" + released);
         if (released) {
             if (level.getChunkSource().hasChunk(REMOTE, REMOTE)) return false;
+            if (!EndlessVerticalEngine.world(level).loadedPageYs(REMOTE, REMOTE).isEmpty()) return false;
+            if ((modTicket || ae2) && !revisiting) {
+                if (modTicket) ftb(level, HOPPERS.get(0), "reacquire");
+                else require(level.setChunkForced(REMOTE, REMOTE, true), "ticket restore failed");
+                revisiting = true;
+                released = false;
+                started = gridStart = -1;
+                return false;
+            }
             if (Boolean.parseBoolean(System.getenv("ENDLESS_C2_DEDICATED"))) {
                 c2Terrain(level, false);
                 System.out.println("ENDLESS_C2_REMOTE_PASS phase=B sections=40 evicted=true");
@@ -199,12 +217,20 @@ public final class LiveColdRestartServerTest {
         require(level.players().stream().noneMatch(p -> p.distanceToSqr(2052, p.getY(), 2052) < 1024 * 1024),
             "player too close to isolate remote ticket");
         if (!level.getChunkSource().isPositionTicking(REMOTE_KEY)) return false;
-        if (Boolean.getBoolean("endless.test.ae2Grid")) {
+        if (ae2 && started < 0) {
             var check = Class.forName("com.nstut.endless.testing.AeGrid")
                 .getMethod("tick", ServerLevel.class, BlockPos.class, String.class, int.class);
-            if (gridStart < 0) gridStart = ticks;
-            for (BlockPos pos : HOPPERS) check.invoke(null, level, pos.south(6), phase, ticks - gridStart);
-            if (ticks - gridStart < 120) return false;
+            if (gridStart < 0) {
+                gridStart = ticks;
+            } else if (!revisiting && ticks == gridStart + 1
+                    && !level.getChunkSource().isPositionTicking(ChunkPos.asLong(0, 0))) {
+                // Teleporting to the terminal requests its chunk asynchronously.
+                // Keep the overall timeout running while the player ticket propagates.
+                gridStart = ticks;
+                return false;
+            }
+            for (BlockPos pos : HOPPERS) check.invoke(null, level, pos.south(6), revisiting ? "revisit" : phase, ticks - gridStart);
+            if (ticks - gridStart < (revisiting ? 40 : 120)) return false;
         }
         if (started < 0) {
             started = ticks;
@@ -221,7 +247,7 @@ public final class LiveColdRestartServerTest {
                 Container hopper = (Container) level.getBlockEntity(pos);
                 Container barrel = (Container) level.getBlockEntity(pos.below());
                 require(hopper != null && barrel != null && hopper.isEmpty()
-                    && barrel.countItem(Items.DIAMOND) == (restart ? 1 : 0), "bad initial inventory " + pos);
+                    && barrel.countItem(Items.DIAMOND) == (revisiting ? 2 : restart ? 1 : 0), "bad initial inventory " + pos);
                 hopper.setItem(0, new ItemStack(Items.DIAMOND));
                 hopper.setChanged();
                 BlockPos lamp = pos.offset(3, 0, 0);
@@ -235,13 +261,15 @@ public final class LiveColdRestartServerTest {
         for (BlockPos pos : HOPPERS) {
             Container hopper = (Container) level.getBlockEntity(pos);
             Container barrel = (Container) level.getBlockEntity(pos.below());
-            require(hopper.isEmpty() && barrel.countItem(Items.DIAMOND) == (restart ? 2 : 1),
+            require(hopper.isEmpty() && barrel.countItem(Items.DIAMOND) == (revisiting ? 3 : restart ? 2 : 1),
                 "remote transfer lost or duplicated an item at " + pos);
             require(!level.getBlockState(pos.offset(3, 0, 0)).getValue(BlockStateProperties.LIT),
                 "scheduled lamp tick did not run at " + pos);
         }
         if (restart) {
-            if (modTicket) ftb(level, HOPPERS.get(0), "release");
+            if (revisiting) System.out.println("ENDLESS_REVISIT_PASS mod=" + (modTicket ? "ftb" : "ae2")
+                + " pagesEvicted=true barrels=3");
+            if (modTicket) ftb(level, HOPPERS.get(0), revisiting ? "release" : "pause");
             else require(level.setChunkForced(REMOTE, REMOTE, false), "ticket removal failed");
             released = true;
             return false;

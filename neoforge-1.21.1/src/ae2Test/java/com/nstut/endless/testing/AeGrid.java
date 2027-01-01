@@ -15,7 +15,8 @@ public final class AeGrid {
     private AeGrid() {}
 
     public static void tick(ServerLevel level, BlockPos pos, String phase, int age) {
-        if (pos.getY() == 160) terminal(level, phase, age);
+        boolean revisit = phase.equals("revisit");
+        if (!revisit && pos.getY() == 160) terminal(level, phase, age);
         BlockPos bridge = pos.east();
         BlockPos drivePos = pos.east(2);
         if (age == 0 && phase.equals("A")) {
@@ -52,10 +53,11 @@ public final class AeGrid {
             throw new IllegalStateException("Incorrect grid contents at " + drivePos + " age=" + age);
         if (seed && storage.insert(key, count, Actionable.MODULATE, actor) != count)
             throw new IllegalStateException("Grid rejected items at " + drivePos);
-        if (age == 120 && phase.equals("B")
+        if (revisit && age == 40
                 && (storage.extract(key, 64, Actionable.MODULATE, actor) != count
                     || storage.extract(key, 64, Actionable.SIMULATE, actor) != 0))
             throw new IllegalStateException("Incorrect extraction after restart at " + drivePos);
+        if (revisit) return;
         if (age == 40) level.removeBlock(bridge, false);
         if (age == 80) level.setBlockAndUpdate(bridge, AEBlocks.ENERGY_ACCEPTOR.block().defaultBlockState());
         if (age == 120) System.out.println("ENDLESS_AE2_GRID_PASS phase=" + phase + " y=" + pos.getY());

@@ -6,6 +6,8 @@ import com.nstut.endless.vertical.EndlessVerticalEngine;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.world.cloned.ClonedChunkSectionCache;
+import me.jellysquid.mods.sodium.client.world.cloned.ClonedChunkSection;
+import com.nstut.endless.compat.EmbeddiumSections;
 import net.minecraft.client.*;
 import net.minecraft.core.*;
 import net.minecraft.world.level.*;
@@ -320,6 +322,7 @@ public final class EmbeddiumShaderPreview {
                     + (MC.level.dimensionType().hasSkyLight() && shot.get("fixtureY").getAsInt() >= 320 ? ", distant sky page/removal and snapshot halo" : ""));
             }
             if (shot.get("name").getAsString().equals("fixture-512")) {
+                record.put("denseCloneComparison", denseCloneComparison());
                 var times = denseWorkTimes.stream().sorted().toList();
                 record.put("denseEditWorkload", Map.of("frames", denseWorkFrames, "edits", denseWorkFrames * 64,
                     "dirtyNotifications", denseWorkFrames * (64 * 17 + 1),
@@ -382,6 +385,57 @@ public final class EmbeddiumShaderPreview {
             return allocations;
         }
         return null;
+    }
+
+    private static volatile ClonedChunkSection denseSink;
+
+    // Same loaded palette, light hooks and native constructor on both sides.
+    // Alternate order to balance compilation, GC and CPU frequency drift.
+    private static Map<String, Object> denseCloneComparison() {
+        BlockPos pos = new BlockPos(66, 300, 66);
+        var chunk = MC.level.getChunk(4, 4);
+        var original = chunk.getBlockState(pos);
+        var ratios = new ArrayList<Double>();
+        var direct = new ArrayList<Long>();
+        var adapted = new ArrayList<Long>();
+        try {
+            chunk.setBlockState(pos, Blocks.STONE.defaultBlockState(), false);
+            for (int pair = 0; pair < 32; pair++) {
+                long first = cloneBatch(pair % 2 == 0);
+                long second = cloneBatch(pair % 2 != 0);
+                if (pair < 12) continue;
+                long nativeNs = pair % 2 == 0 ? second : first;
+                long adapterNs = pair % 2 == 0 ? first : second;
+                ratios.add((double) adapterNs / nativeNs);
+                direct.add(nativeNs / 128);
+                adapted.add(adapterNs / 128);
+            }
+        } finally {
+            denseSink = null;
+            chunk.setBlockState(pos, original, false);
+        }
+        Collections.sort(ratios);
+        Collections.sort(direct);
+        Collections.sort(adapted);
+        return Map.of("pairs", ratios.size(), "clonesPerBatch", 128,
+            "nativeNs", direct.get(10), "adapterNs", adapted.get(10),
+            "medianRatio", (ratios.get(9) + ratios.get(10)) / 2);
+    }
+
+    private static long cloneBatch(boolean adapter) {
+        long start = System.nanoTime();
+        for (int i = 0; i < 128; i++) {
+            var chunk = MC.level.getChunk(4, 4);
+            var pos = SectionPos.of(4, 18, 4);
+            var section = adapter ? EmbeddiumSections.get(MC.level, chunk, 18)
+                : chunk.getSections()[MC.level.getSectionIndexFromSectionY(18)];
+            if (adapter) EmbeddiumSections.prepareBlockEntities(chunk, section, pos);
+            denseSink = new ClonedChunkSection(MC.level, chunk, section, pos);
+        }
+        long elapsed = System.nanoTime() - start;
+        if (!denseSink.getBlockData().get(2, 12, 2).is(Blocks.STONE))
+            throw new IllegalStateException("Dense clone lost the test block");
+        return elapsed;
     }
 
     private static void denseEditFrame() {

@@ -983,6 +983,8 @@ def prepare_server(module_dir: Path, scenario: Scenario) -> None:
     reset_dir(server_dir)
     (server_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     test_world = "level-type=minecraft:flat\nlevel-seed=0\n" if scenario.id.startswith("create-gameplay-") or scenario.id in ("weather", "create-player-workflows", "create-train-workflows") else ""
+    if scenario.id == "c2chunk-cold-restart":
+        test_world = "level-seed=12345\n"
     (server_dir / "server.properties").write_text(
         "online-mode=false\nserver-ip=127.0.0.1\n"
         f"server-port={scenario.server_port}\n"
@@ -1037,10 +1039,10 @@ def prepare_client_dir(client_dir: Path, module: str, config: dict, render_dista
         )
 
 
-def configure_c2(directory: Path) -> None:
+def configure_c2(directory: Path, minimum=-192, maximum=448) -> None:
     path = directory / "config/c2chunk.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(dict(enabled=True, version="0.0.6", minWorldHeight=-192, maxWorldHeight=448)))
+    path.write_text(json.dumps(dict(enabled=True, version="0.0.6", minWorldHeight=minimum, maxWorldHeight=maximum)))
 
 
 def prepare_client(module_dir: Path, module: str, scenario: Scenario) -> None:
@@ -1193,11 +1195,13 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
     if scenario.id == "ae2-cold-restart":
         markers += tuple(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}" for y in (160, -1000000, 1000000))
     if scenario.id == "active-bearing":
-        markers += ("ENDLESS_ACTIVE_BEARING_PASS restart=" + str(phase == "B").lower() + " variants=4",)
+        markers += ("ENDLESS_ACTIVE_BEARING_PASS restart=" + str(phase == "B").lower() + " variants=5 rotating=true",)
     if scenario.id == "c2chunk-cold-restart":
-        markers += (f"ENDLESS_C2_REMOTE_PASS phase={phase} sections=40",)
+        markers += (f"ENDLESS_C2_REMOTE_PASS phase={phase} sections=40" + (" evicted=true" if phase == "B" else ""),)
     if scenario.id in ("cold-restart", "ae2-cold-restart", "active-bearing", "c2chunk-cold-restart"):
         markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
+    if phase == "B" and scenario.id in ("ftb-cold-restart", "ae2-cold-restart"):
+        markers += (f"ENDLESS_REVISIT_PASS mod={scenario.id.split('-')[0]} pagesEvicted=true barrels=3",)
     if scenario.id == "ftb-cold-restart":
         markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
         if phase == "B":
@@ -1336,6 +1340,13 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     # dedicated-server JVM. A pre-login transport retry must therefore preserve
     # the server directory and only reset the client.
     prepare_client(root / module, module, scenario)
+    if scenario.id == "c2chunk-cold-restart":
+        server_dir = root / module / "run/live-join/server"
+        saved = json.loads((server_dir / "live-join-world/c2chunk_world.json").read_text())
+        if (saved["minWorldHeight"], saved["maxWorldHeight"]) != (-192, 448):
+            raise RuntimeError("Expected C2Chunk to persist the 40-section world layout")
+        # The original world and client retain their terrain layout.
+        configure_c2(server_dir, -128, 384)
     phase_b_env = scenario_env(scenario, "B")
     phase_b_markers = cold_restart_server_markers(scenario, "B")
     try:

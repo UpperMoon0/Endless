@@ -46,7 +46,8 @@ public final class EndlessNeoForge {
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                 player, new VerticalPagePayload(snapshot)));
 
-        NeoForge.EVENT_BUS.addListener(this::serverAboutToStart);
+        // C2Chunk applies its per-world terrain bounds at NORMAL priority.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, this::serverAboutToStart);
         NeoForge.EVENT_BUS.addListener(this::serverStarted);
         NeoForge.EVENT_BUS.addListener(this::serverTick);
         NeoForge.EVENT_BUS.addListener(this::chunkUnload);

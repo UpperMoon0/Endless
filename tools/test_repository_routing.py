@@ -1,7 +1,7 @@
 """Exercise the production repository declarations with real Gradle resolution.
 
-Set ENDLESS_TEST_GRADLE to an installed Gradle executable. The CI harness job
-installs the wrapper's version. HTTP is confined to a disposable loopback fixture;
+Set ENDLESS_TEST_GRADLE to an installed Gradle executable. The testHarness task
+uses the wrapper's installed distribution. HTTP is confined to a disposable loopback fixture;
 the production repositories and their TLS settings are unchanged.
 """
 import hashlib
@@ -125,6 +125,11 @@ tasks.register('verifyRouting') {
                 script = script.replace('@COORDINATES@', json.dumps(list(coordinates)))
                 (directory/'build.gradle').write_text(script)
                 environment = dict(os.environ, GRADLE_USER_HOME=str(directory/'gradle-home'))
+                if os.name == 'nt':
+                    # Windows locks Gradle's native DLLs beyond the fixture lifetime.
+                    native = Path(__file__).resolve().parents[1] / 'build' / 'routing-native'
+                    environment['JAVA_TOOL_OPTIONS'] = (environment.get('JAVA_TOOL_OPTIONS', '')
+                        + f' "-Dorg.gradle.native.dir={native}" -Dorg.gradle.vfs.watch=false')
                 process = subprocess.run([GRADLE, 'verifyRouting', '--no-daemon', '--console=plain', '--max-workers=1',
                     '-Dorg.gradle.jvmargs=-Xmx256m', '-Dorg.gradle.parallel=false'], cwd=directory,
                     env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)

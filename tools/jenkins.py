@@ -30,10 +30,9 @@ def clean_head():
 
 
 def validate():
-    run(sys.executable, "-m", "unittest", "discover", "-s", "tools")
     run(sys.executable, "tools/check_multiversion_metadata.py")
     wrapper = "gradlew.bat" if sys.platform == "win32" else "./gradlew"
-    run(wrapper, "testAllVersions", *(f":{m}:build" for m in MODULES),
+    run(wrapper, "testHarness", f"-PharnessPython={sys.executable}", "testAllVersions", *(f":{m}:build" for m in MODULES),
         "-Pae2Test", "-PmapTest", "-Dfabric.loom.ci=true", "--no-daemon", "--no-parallel", "--max-workers=2", "--stacktrace")
     version = mod_version()
     jars = {m: ROOT / m / "build/libs" / f"endless-{m}-{version}.jar" for m in MODULES}

@@ -88,6 +88,12 @@ def validate(output: Path, request: dict, oculus: bool, target: str = "forge-1.2
                 or workload.get('frameTimeP95Ms', 0) <= 0
                 or workload.get('renderThreadAllocatedBytes', -2) < -1):
                 raise RuntimeError('Sustained dense-edit frame measurements missing')
+            if target == 'forge-1.20.1':
+                pair = record.get('denseCloneComparison', {})
+                if (pair.get('pairs') != 20 or pair.get('clonesPerBatch') != 128
+                    or pair.get('nativeNs', 0) <= 0 or pair.get('adapterNs', 0) <= 0
+                    or not 0 < pair.get('medianRatio', 0) <= 1.20):
+                    raise RuntimeError(f'Dense clone comparison missing or above 20% tolerance: {pair}')
         if record['file'] != '12-fixture-edit.png':
             checks = record.get('compatibilityRegressions', '')
             sky = record['dimension'] == 'minecraft:overworld'

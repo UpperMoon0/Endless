@@ -46,6 +46,18 @@ class VerificationPolicyTest(unittest.TestCase):
             for y in (160, -1000000, 1000000):
                 self.assertIn(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}", required)
 
+    def test_restart_revisit_contract(self):
+        for mod in ("ae2", "ftb"):
+            case = live.SCENARIO_BY_ID[f"{mod}-cold-restart"]
+            marker = f"ENDLESS_REVISIT_PASS mod={mod} pagesEvicted=true barrels=3"
+            self.assertNotIn(marker, live.cold_restart_server_markers(case, "A"))
+            self.assertIn(marker, live.cold_restart_server_markers(case, "B"))
+        self.assertIn("ENDLESS_C2_REMOTE_PASS phase=B sections=40 evicted=true",
+                      live.cold_restart_server_markers(live.SCENARIO_BY_ID["c2chunk-cold-restart"], "B"))
+        for phase in ("A", "B"):
+            self.assertIn(f"ENDLESS_ACTIVE_BEARING_PASS restart={str(phase == 'B').lower()} variants=5 rotating=true",
+                          live.cold_restart_server_markers(live.SCENARIO_BY_ID["active-bearing"], phase))
+
     def test_unique_matrix(self):
         self.assertEqual(len(live.SCENARIOS), len({s.id for s in live.SCENARIOS}))
         self.assertEqual(62, len(live.LIVE_CASES))

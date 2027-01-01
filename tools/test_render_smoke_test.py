@@ -134,6 +134,14 @@ class RenderSmokeTest(unittest.TestCase):
             smoke.validate(self.root, self.request, False)
         self.record['denseEditWorkload'] = dict(frames=120, edits=7680, dirtyNotifications=130680,
             frameTimeP95Ms=20, renderThreadAllocatedBytes=2048)
+        for ratio in (None, 1.21, 0):
+            if ratio is not None:
+                self.record['denseCloneComparison'] = dict(pairs=20, clonesPerBatch=128, nativeNs=100,
+                                                           adapterNs=110, medianRatio=ratio)
+            self.write()
+            with self.assertRaisesRegex(RuntimeError, 'Dense clone comparison'):
+                smoke.validate(self.root, self.request, False)
+        self.record['denseCloneComparison']['medianRatio'] = 1.1
         self.write()
         self.assertEqual(1, len(smoke.validate(self.root, self.request, False)))
 

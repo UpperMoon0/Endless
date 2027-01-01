@@ -50,6 +50,7 @@ loom {
                 property "endless.liveCreateGameTests", System.getenv('ENDLESS_TEST_CREATE_GROUP') ?: ''
                 property "endless.liveCreatePlayerWorkflows", System.getenv('ENDLESS_TEST_CREATE_PLAYER') ?: 'false'
                 property "endless.liveCreateTrains", System.getenv('ENDLESS_TEST_CREATE_TRAINS') ?: 'false'
+                property "endless.test.weather", System.getenv('ENDLESS_TEST_WEATHER') ?: 'false'
                 property "endless.liveJoinFarEnvelopeTest", System.getenv('ENDLESS_TEST_FAR') ?: 'false'
                 property "endless.liveJoinColdRestartPhase", System.getenv('ENDLESS_TEST_COLD_RESTART_PHASE') ?: ''
                 programArgs "--quickPlayMultiplayer", "127.0.0.1:${System.getenv('ENDLESS_TEST_PORT') ?: '25575'}"
@@ -72,6 +73,7 @@ loom {
                 property "endless.liveCreateGameTests", System.getenv('ENDLESS_TEST_CREATE_GROUP') ?: ''
                 property "endless.liveCreatePlayerWorkflows", System.getenv('ENDLESS_TEST_CREATE_PLAYER') ?: 'false'
                 property "endless.liveCreateTrains", System.getenv('ENDLESS_TEST_CREATE_TRAINS') ?: 'false'
+                property "endless.test.weather", System.getenv('ENDLESS_TEST_WEATHER') ?: 'false'
                 property "endless.liveJoinFarEnvelopeTest", System.getenv('ENDLESS_TEST_FAR') ?: 'false'
                 property "endless.liveJoinColdRestartPhase", System.getenv('ENDLESS_TEST_COLD_RESTART_PHASE') ?: ''
                 programArg "nogui"
@@ -131,7 +133,7 @@ dependencies {
         modRuntimeOnly("net.blay09.mods:waystones-forge:" + rootProject.waystones_version_1_20_1) { transitive = false }
     }
 
-    if (System.getenv('ENDLESS_TEST_CREATE') == 'true') {
+    if (System.getenv('ENDLESS_TEST_CREATE') == 'true' || System.getenv('ENDLESS_ACTIVE_CREATE') == 'true') {
         // Loom's dev ClasspathLocator does not expand Create's nested jarjar
         // dependencies, so mirror the exact 6.0.8 release jar metadata here.
         modRuntimeOnly("com.simibubi.create:create-1.20.1:6.0.8-289:all") { transitive = false }

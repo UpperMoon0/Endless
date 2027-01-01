@@ -41,6 +41,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * sparse client page after Save & Quit -> reopen in the same Minecraft JVM.
  */
 public final class LiveSameJvmRejoinTest {
+    // The optional native renderer harness uses the same version-specific world flows.
+    public static void clearPreview(Minecraft mc) { mc.disconnect(); }
+    public static void reopenPreview(Minecraft mc, String world) {
+        mc.createWorldOpenFlows().openWorld(world, () -> {});
+    }
+
     public static final String SYSTEM_PROPERTY = "endless.sameJvmRejoinTest";
     public static final String PASS_MARKER = "ENDLESS_SAME_JVM_REJOIN_PASS";
     public static final String FAIL_MARKER = "ENDLESS_SAME_JVM_REJOIN_FAIL";
@@ -48,6 +54,9 @@ public final class LiveSameJvmRejoinTest {
     public static final String SAVE_MARKER = "ENDLESS_SAME_JVM_FIRST_SAVE_PASS";
 
     private static final String WORLD_ID = "endless-same-jvm-rejoin";
+    // The C2 test profile fixes its generated terrain to [-128,384).
+    private static final boolean C2 = Boolean.getBoolean("endless.sameJvmRejoinTest.c2");
+    private static final int FRESH_SECTIONS = C2 ? 32 : 24;
     private static final int TARGET_Y = Integer.getInteger("endless.sameJvmRejoinTest.targetY", 1_000_000);
     private static final boolean LEGACY_LAYOUT = Boolean.parseBoolean(
         System.getProperty("endless.sameJvmRejoinTest.legacyLayout", "true"));
@@ -134,6 +143,7 @@ public final class LiveSameJvmRejoinTest {
                 case WAIT_SECOND_JOIN -> waitForSecondJoin(mc);
                 case WAIT_CLIENT_RESYNC -> waitForClientResync(mc);
                 case WAIT_GROUND_RETURN -> waitForGroundReturn(mc);
+                case WAIT_MAP_TRAVEL -> waitForMapTravel(mc);
                 case DONE -> { }
             }
         } catch (Throwable t) {
@@ -193,8 +203,10 @@ public final class LiveSameJvmRejoinTest {
                 // converting the save metadata to a legacy wide dense layout.
                 level.getChunk(0, 0);
                 denseCanary = captureDenseCanary(level);
-                require(level.getSectionsCount() == 24,
-                    "bootstrap world must start from the fresh v0.5 vanilla dense core, got " + level.getSectionsCount());
+                if (C2) require(level.getMinBuildHeight() == -128 && level.getMaxBuildHeight() == 384,
+                    "C2 generated terrain bounds were not applied");
+                require(level.getSectionsCount() == FRESH_SECTIONS,
+                    "bootstrap world must start from the configured dense core, got " + level.getSectionsCount());
                 server.saveEverything(false, true, true);
                 bootstrapSaveComplete = true;
             });
@@ -278,13 +290,23 @@ public final class LiveSameJvmRejoinTest {
                 ServerPlayer player = requirePlayer(server, playerUuid);
                 ServerLevel level = player.serverLevel();
                 require(!level.isOutsideBuildHeight(TARGET_Y), "target is outside logical build range");
-                int expectedDenseSections = LEGACY_LAYOUT ? 254 : 24;
+                int expectedDenseSections = LEGACY_LAYOUT ? 254 : FRESH_SECTIONS;
                 require(level.getSectionsCount() == expectedDenseSections,
                     "unexpected dense core section count: expected=" + expectedDenseSections
                         + " actual=" + level.getSectionsCount() + " legacy=" + LEGACY_LAYOUT);
                 require(level.getChunk(0, 0).getSections().length == expectedDenseSections,
                     "target chunk dense section count mismatch: expected=" + expectedDenseSections
                         + " actual=" + level.getChunk(0, 0).getSections().length + " legacy=" + LEGACY_LAYOUT);
+                if (C2) {
+                    require(EndlessHeights.getDenseMinBuildHeight() == -128 && EndlessHeights.getDenseMaxBuildHeight() == 384,
+                        "storage and generator disagree on C2Chunk terrain");
+                    for (int y : new int[]{-129, -128, -65, 320, 383, 384}) {
+                        var edge = new BlockPos(10, y, 10);
+                        level.setBlockAndUpdate(edge, Blocks.GOLD_BLOCK.defaultBlockState());
+                        require(level.getBlockState(edge).is(Blocks.GOLD_BLOCK), "C2Chunk seam write failed " + edge);
+                    }
+                    System.out.println("ENDLESS_C2_LAYOUT_PASS sections=" + expectedDenseSections);
+                }
                 verifyDenseCanary(level, LEGACY_LAYOUT ? "migrated pre-placement" : "fresh pre-placement");
                 require(EndlessHeights.isOutsideDenseBuildHeight(TARGET_Y),
                     "target must exercise sparse storage, not the dense core");
@@ -366,6 +388,25 @@ public final class LiveSameJvmRejoinTest {
         setStage(Stage.WAIT_PLACEMENT);
     }
 
+    private static boolean waitingForMapChunks(Minecraft mc) {
+        if (!Boolean.getBoolean("endless.test.waypoints")) return false;
+        var chunks = mc.level.getChunkSource();
+        var full = net.minecraft.world.level.chunk.status.ChunkStatus.FULL;
+        if (chunks.getChunk(-1, 1, full, false) != null && chunks.getChunk(1, -1, full, false) != null) return false;
+        requireStageWithin(mc, 1200, "adjacent map chunks did not arrive");
+        return true;
+    }
+
+    private static void waypoints(boolean create) {
+        if (!Boolean.getBoolean("endless.test.waypoints")) return;
+        try {
+            Class.forName("com.nstut.endless.testing.MapWaypoints")
+                .getMethod("check", boolean.class).invoke(null, create);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Map check failed: " + (e.getCause() == null ? e : e.getCause()), e);
+        }
+    }
+
     private static void waitForPlacement(Minecraft mc) {
         if (mc.level == null || mc.player == null) {
             requireStageWithin(mc, 600, "client disconnected before sparse edit acknowledgement");
@@ -385,6 +426,8 @@ public final class LiveSameJvmRejoinTest {
             fail(mc, "placement", " integrated server disappeared");
             return;
         }
+        if (waitingForMapChunks(mc)) return;
+        waypoints(true);
         System.out.println(PLACEMENT_MARKER + " target=" + TARGET + " mode=serverSparseEdit server=true clientSynced=true");
         if (!saveTaskQueued) {
             saveTaskQueued = true;
@@ -475,6 +518,12 @@ public final class LiveSameJvmRejoinTest {
             rejoinCheckQueued = true;
             serverTask(server, "verifyReopenedServerState", () -> {
                 ServerPlayer player = requirePlayer(server, playerUuid);
+                if (C2) {
+                    for (int y : new int[]{-129, -128, -65, 320, 383, 384})
+                        require(player.serverLevel().getBlockState(new BlockPos(10, y, 10)).is(Blocks.GOLD_BLOCK),
+                            "lost C2Chunk seam on reopen y=" + y);
+                    System.out.println("ENDLESS_C2_SEAMS_PASS");
+                }
                 require(player.serverLevel().getBlockState(TARGET).is(Blocks.STONE),
                     "saved sparse block is missing on reopened integrated server");
                 for (BlockEntityFixture fixture : BLOCK_ENTITY_FIXTURES) {
@@ -558,10 +607,28 @@ public final class LiveSameJvmRejoinTest {
                     + " dense=" + denseCanaryDiagnostic(mc));
             return;
         }
+        if (waitingForMapChunks(mc)) return;
         verifyDenseCanary(mc.level, "client ground return");
+        System.out.println("ENDLESS_SAME_JVM_DENSE_CHUNK_PASS targetChunk=0,0 densePreserved=true viewArea=true renderGraph=true");
+        waypoints(false);
+        if (Boolean.getBoolean("endless.test.waypoints")) {
+            setStage(Stage.WAIT_MAP_TRAVEL);
+            return;
+        }
+        finish(mc);
+    }
+
+    private static void waitForMapTravel(Minecraft mc) throws ReflectiveOperationException {
+        if ((boolean) Class.forName("com.nstut.endless.testing.MapWaypoints").getMethod("travel").invoke(null)) {
+            finish(mc);
+        } else {
+            requireStageWithin(mc, 600, "map teleport did not arrive at expected height " + mc.player.position());
+        }
+    }
+
+    private static void finish(Minecraft mc) {
         done = true;
         stage = Stage.DONE;
-        System.out.println("ENDLESS_SAME_JVM_DENSE_CHUNK_PASS targetChunk=0,0 densePreserved=true viewArea=true renderGraph=true");
         System.out.println(PASS_MARKER + " target=" + TARGET
             + " serverPersisted=true clientResynced=true blockEntitiesCompiled=true denseChunkPreserved=true sameJvm=true");
         System.out.flush();
@@ -770,6 +837,7 @@ public final class LiveSameJvmRejoinTest {
         WAIT_SECOND_JOIN,
         WAIT_CLIENT_RESYNC,
         WAIT_GROUND_RETURN,
+        WAIT_MAP_TRAVEL,
         DONE
     }
 }

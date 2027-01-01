@@ -15,15 +15,52 @@ class VerificationPolicyTest(unittest.TestCase):
 
     def test_runtime_build_workflow_and_unknown_paths_require_boots(self):
         for path in ["build.gradle", "settings.gradle", "gradle.properties", "gradle/wrapper/gradle-wrapper.properties",
-                     "tools/test_live_join_test.py", ".github/workflows/live-join-test.yml",
+                     "tools/test_live_join_test.py", "Jenkinsfile",
                      "common/src/main/resources/test.txt", "unknown.file"]:
             with self.subTest(path=path):
                 self.assertTrue(ci_policy.needs_live(["README.md", path]))
         self.assertTrue(ci_policy.needs_live([]))
 
+    def test_remote_ticket_evidence_belongs_to_each_cold_phase(self):
+        for phase in ("A", "B"):
+            marker = f"ENDLESS_REMOTE_TICKET_{phase}_PASS"
+            self.assertIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["cold-restart"], phase))
+            self.assertNotIn(marker, live.cold_restart_server_markers(live.SCENARIO_BY_ID["create-cold-restart"], phase))
+
+    def test_ae2_requires_a_client_terminal_sync(self):
+        scenario = live.SCENARIO_BY_ID["ae2-cold-restart"]
+        self.assertIn("ENDLESS_AE2_TERMINAL_PASS y=1000000 emeralds=17", scenario.required_client_markers)
+
+    def test_optional_mod_lanes_are_isolated(self):
+        flags = {"maps-probe": "ENDLESS_MAP_PROBE", "c2chunk-probe": "ENDLESS_C2_PROBE",
+                 "ae2-cold-restart": "ENDLESS_TEST_AE2", "ftb-cold-restart": "ENDLESS_TEST_FTB"}
+        for scenario in live.SCENARIOS:
+            env = live.scenario_env(scenario)
+            for name, flag in flags.items():
+                enabled = scenario.id == name or (name == "c2chunk-probe" and scenario.id == "c2chunk-cold-restart")
+                self.assertEqual(str(enabled).lower(), env[flag])
+        for name in flags:
+            self.assertEqual(["neoforge-1.21.1"], [t for t, case in live.LIVE_CASES if case == name])
+        for phase in ("A", "B"):
+            required = live.cold_restart_server_markers(live.SCENARIO_BY_ID["ae2-cold-restart"], phase)
+            for y in (160, -1000000, 1000000):
+                self.assertIn(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}", required)
+
+    def test_restart_revisit_contract(self):
+        for mod in ("ae2", "ftb"):
+            case = live.SCENARIO_BY_ID[f"{mod}-cold-restart"]
+            marker = f"ENDLESS_REVISIT_PASS mod={mod} pagesEvicted=true barrels=3"
+            self.assertNotIn(marker, live.cold_restart_server_markers(case, "A"))
+            self.assertIn(marker, live.cold_restart_server_markers(case, "B"))
+        self.assertIn("ENDLESS_C2_REMOTE_PASS phase=B sections=40 evicted=true",
+                      live.cold_restart_server_markers(live.SCENARIO_BY_ID["c2chunk-cold-restart"], "B"))
+        for phase in ("A", "B"):
+            self.assertIn(f"ENDLESS_ACTIVE_BEARING_PASS restart={str(phase == 'B').lower()} variants=5 rotating=true",
+                          live.cold_restart_server_markers(live.SCENARIO_BY_ID["active-bearing"], phase))
+
     def test_unique_matrix(self):
         self.assertEqual(len(live.SCENARIOS), len({s.id for s in live.SCENARIOS}))
-        self.assertEqual(44, len(live.LIVE_CASES))
+        self.assertEqual(62, len(live.LIVE_CASES))
         self.assertEqual(len(live.LIVE_CASES), len(set(live.LIVE_CASES)))
 
     def test_native_create_gameplay_groups_require_outputs_on_pinned_loaders(self):
@@ -60,6 +97,22 @@ class VerificationPolicyTest(unittest.TestCase):
         self.assertEqual("true", live.scenario_env(scenario)["ENDLESS_TEST_CREATE_TRAINS"])
         self.assertEqual(set(live.CREATE_TARGETS), {target for target, name in live.LIVE_CASES if name == scenario.id})
         self.assertEqual("false", live.scenario_env(live.SCENARIO_BY_ID["create-compat"])["ENDLESS_TEST_CREATE_TRAINS"])
+
+    def test_restart_replay_requires_one_distinct_identity(self):
+        import train_restart
+        marker = "ENDLESS_TRAIN_CHECKPOINT y=319 "
+        uid = "380df991-f603-344c-a090-369bad2a924a"
+        line = f"{marker}passenger={uid} train={uid} rider={uid}\n"
+        self.assertEqual((uid, uid, uid), train_restart.identity(line * 2, marker))
+        for invalid in ("", line + line.replace("rider=3", "rider=4")):
+            with self.assertRaises(ValueError):
+                train_restart.identity(invalid, marker)
+
+    def test_second_ftb_client_is_required_only_after_restart(self):
+        case = live.SCENARIO_BY_ID["ftb-cold-restart"]
+        for phase, count in (("A", 0), ("B", 3)):
+            markers = live.cold_restart_server_markers(case, phase)
+            self.assertEqual(count, sum(m.startswith("ENDLESS_FTB_VISITOR_DENIED") for m in markers))
 
     def test_million_gameplay_cannot_degrade_to_join_only(self):
         scenario = next(s for s in live.SCENARIOS if s.id == "million-gameplay")

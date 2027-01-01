@@ -25,10 +25,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Exact vanilla crack keys, including Create's native additional structure positions. */
 @Mixin(LevelRenderer.class)
-public abstract class DestructionProgressMixin implements DestructionPositionLookup {
+public abstract class DestructionProgressMixin implements DestructionPositionLookup, com.nstut.endless.testing.LiveCreateDestructionTest.Probe {
     @Shadow @Final private Long2ObjectMap<SortedSet<BlockDestructionProgress>> destructionProgress;
     @Shadow @Final private Int2ObjectMap<BlockDestructionProgress> destroyingBlocks;
     @Unique private final CreateDestructionPositions endless$crackPositions = new CreateDestructionPositions();
+
+    @Override public CreateDestructionPositions endless$cracks() {
+        return endless$crackPositions;
+    }
+
+    @Override public SortedSet<BlockDestructionProgress> endless$progress(long key) {
+        return destructionProgress.get(key);
+    }
 
     @Override public long endless$destructionKey(BlockPos pos) {
         return EndlessLogicalHeights.isActive() ? endless$crackPositions.lookup(pos) : pos.asLong();

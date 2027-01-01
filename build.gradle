@@ -135,6 +135,16 @@ runTargets.each { taskName, target ->
     }
 }
 
+// Run the isolated routing fixture with the exact distribution already
+// installed by this wrapper. A second wrapper download would defeat isolation.
+tasks.register('testHarness', Exec) {
+    group = 'verification'
+    description = 'Runs the Python harness including repository routing.'
+    def windows = System.getProperty('os.name').startsWith('Windows')
+    environment 'ENDLESS_TEST_GRADLE', new File(gradle.gradleHomeDir, windows ? 'bin/gradle.bat' : 'bin/gradle').absolutePath
+    commandLine providers.gradleProperty('harnessPython').getOrElse('python3'), '-m', 'unittest', 'discover', '-s', 'tools'
+}
+
 tasks.register('testAllVersions') {
     group = 'verification'
     description = 'Runs shared and Minecraft-version-specific unit tests.'

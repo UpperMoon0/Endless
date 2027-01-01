@@ -35,6 +35,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * sparse client page after Save & Quit -> reopen in the same Minecraft JVM.
  */
 public final class LiveSameJvmRejoinTest {
+    // The optional native renderer harness uses the same version-specific world flows.
+    public static void clearPreview(Minecraft mc) { mc.clearLevel(); }
+    public static void reopenPreview(Minecraft mc, String world) {
+        mc.createWorldOpenFlows().loadLevel(mc.screen, world);
+    }
+
     public static final String SYSTEM_PROPERTY = "endless.sameJvmRejoinTest";
     public static final String PASS_MARKER = "ENDLESS_SAME_JVM_REJOIN_PASS";
     public static final String FAIL_MARKER = "ENDLESS_SAME_JVM_REJOIN_FAIL";

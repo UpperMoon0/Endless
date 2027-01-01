@@ -1,8 +1,15 @@
 # Endless
 
-Endless 0.10.1 provides sparse, practically unbounded vertical building space for Minecraft 1.20.1 (Fabric/Forge), 1.21.1 (Fabric/NeoForge), and 26.1.2 (NeoForge) without allocating a dense chunk column for the entire height.
+Endless provides sparse, practically unbounded vertical building space for Minecraft 1.20.1 (Fabric/Forge), 1.21.1 (Fabric/NeoForge), and 26.1.2 (NeoForge) without allocating a dense chunk column for the entire height.
 
 **Supported configuration envelope:** Y=-8,000,000 through Y=7,999,999.
+A placement one block beyond either endpoint is rejected. Increasing the limit beyond the signed 20-bit section range would make unrelated sections share keys in systems such as POI storage. Expanding safely would require new keys, save migration and matching network and renderer changes.
+
+**Remote machines.** A ticking ticket on the horizontal chunk can keep machines running above and below normal build height. We verified hopper transfers and scheduled redstone lamp ticks at Y=160 and +/-1,000,000 with no player nearby, across a dedicated-server restart. The tested tickets were vanilla force-loading on Fabric 1.20.1 and FTB Chunks 2101.1.25 on NeoForge 1.21.1 with the owner online. Removing the last ticket allowed the distant chunk to unload. A saved page alone does not keep a machine running. Other machines, offline-team rules and random ticks have separate requirements.
+
+On NeoForge 1.21.1 with Sable 2.0.7, Endless widens the default craft removal bounds to include your world’s configured build range. Custom values still apply. A craft can be deleted if any part crosses those bounds. Back up your world before testing addon combinations.
+
+See [the compatibility results](TESTING.md#compatibility-investigations) for map height limits, AE2 ticket persistence and unverified combinations.
 
 CurseForge: https://www.curseforge.com/minecraft/mc-mods/nstut-endless
 
@@ -82,7 +89,7 @@ Changing a logical range can narrow or widen where players, commands, and compat
 
 ### Existing worlds
 
-Fresh 0.9.4 worlds keep a vanilla `[-64,320)` dense core. Existing worlds may have a wider persisted dense core when they already contain extended Anvil sections. That persisted dense layout never shrinks automatically.
+Fresh worlds keep a vanilla `[-64,320)` dense core. Existing worlds may have a wider persisted dense core when they already contain extended Anvil sections. That persisted dense layout never shrinks automatically.
 
 Native natural-spawn dispatch validates selected positions against the logical
 lower build limit. World-generation mods can therefore select habitats below
@@ -90,9 +97,9 @@ the dense core without having those attempts rejected at Y -64. The sampling
 policy remains with vanilla or the habitat mod; this does not scan every
 logical height or increase native mob caps.
 
-Endless 0.9.4 uses fail-closed migration for existing dense-world data. Before chunks load, ambiguous section layouts, meaningful data in unsafe guard sections, conflicting heightmap packing, or untrusted migration inputs stop startup instead of allowing vanilla to silently discard sections.
+Endless uses fail-closed migration for existing dense-world data. Before chunks load, ambiguous section layouts, meaningful data in unsafe guard sections, conflicting heightmap packing, or untrusted migration inputs stop startup instead of allowing vanilla to silently discard sections.
 
-Back up important worlds before upgrading to 0.9.4. Sparse pages do not reinterpret existing Anvil data; they are a storage layer outside the persisted dense core.
+Back up important worlds before upgrading. Sparse pages do not reinterpret existing Anvil data; they are a storage layer outside the persisted dense core.
 
 ## Compatibility notes
 
@@ -108,6 +115,15 @@ Each dimension's `data/endless_create_kinetic_ids.dat` is part of the world back
 
 Display-link/redstone-link full-position persistence, arm interaction initialization, ejector selection, pulley limits, and elevator contact discovery use exact coordinates or the logical build envelope. The live gates exercise real APIs across the dense floor/ceiling, positive/negative sparse pages, packed-Y boundaries, and million-scale positions. Bearing, piston, and pulley fixtures reconstruct the moving entity, reattach it to its native controller, resume motion, and disassemble that restored entity, including mounted chest contents and drill actors. Separate phase-A world-saved machines must survive the fresh phase-B JVM. Elevator discovery searches occupied pages, including persisted pages, rather than scanning millions of empty cells. Train node packets preserve full doubled Y and pixel offsets, assembly-error NBT retains exact highlight positions, and chorus-potato destinations use logical bounds. Mining cracks use exact renderer-local coordinates, including Create's extra structure positions and their removal lifecycle.
 
+### NeoForge 1.21.1 integrations
+
+- JourneyMap 6.0.12 follows the active build range for waypoint readiness and cave slices. The surface map shows the highest roof in the column. Use cave mode to see lower floors.
+- Xaero's Minimap 26.6.0 and World Map 1.47.0 use a local roof search up to 64 blocks above a sparse player. Taller open spaces can stay in surface mode. World Map preserves full pixel heights in memory and writes corrections alongside the standard multiplayer region data. Rewriting a region with an older reader can discard those corrections.
+- AE2 19.2.20 preserves separate ticket owners and terminal locations even when two blocks share a packed vanilla position. FTB Chunks claims cover the horizontal column at every height.
+- C2Chunk 0.0.6 sets the dense terrain interval. Match the saved world’s terrain interval on every C2Chunk client. Endless rejects mismatched client bounds before login. Sable 2.0.7 uses the active bounds for Aeronautics 1.3.2 when its original removal limits are unchanged.
+
+See [compatibility tests and limitations](TESTING.md) for the tested combinations.
+
 ### Embeddium, Oculus, Sodium and Iris
 
 Endless supports the optional renderer adapter across all five release targets. Forge 1.20.1 supports Embeddium/Oculus; Fabric 1.20.1 supports Embeddium or Sodium/Iris; Fabric 1.21.1 supports Sodium/Iris; NeoForge 1.21.1 supports Embeddium or Sodium/Iris; NeoForge 26.1.2 supports Sodium/Iris. The supported release pins and reproducible test profiles are documented in [renderer compatibility](docs/Embeddium-Compatibility.md). Renderers are optional and never bundled. Their snapshots use the dense core or sparse pages, with a bounded terrain grid and matching block/sky light snapshots.
@@ -118,7 +134,7 @@ Initial and subsequent transparent mesh sorting preserve fractional camera movem
 
 ### Create contraption coordinates (#14)
 
-Endless 0.9.4 stores versioned full XYZ local coordinates in Create's paletted block entries for both disk and entity-spawn NBT. Native block states, block-entity data, and update tags remain attached to their original entries. Existing entries without the extension keep Create's legacy interpretation; malformed extended coordinates are refused. Previously truncated data cannot be reconstructed automatically.
+Endless stores versioned full XYZ local coordinates in Create's paletted block entries for both disk and entity-spawn NBT. Native block states, block-entity data, and update tags remain attached to their original entries. Existing entries without the extension keep Create's legacy interpretation; malformed extended coordinates are refused. Previously truncated data cannot be reconstructed automatically.
 
 The default-cap regression builds real mounted contraptions with 2,047 and 2,048 payload blocks and checks every position/state after both disk and spawn serialization. The latter includes the anchor and local Y=+2048, which previously became -2048. Forge 1.20.1 and NeoForge 1.21.1 require matching clients with the current handshake (Forge protocol 6 / NeoForge protocol 7) because older clients cannot read the exact spawn keys and extended train nodes. These targeted tests do not certify every Create/Flywheel behavior, arbitrary addon, imported legacy contraption, passenger/collision workflow, or complete lighting/culling lifecycle.
 
@@ -154,11 +170,11 @@ Run one loader explicitly:
 ./gradlew runNeoForge2612Server
 ```
 
-Use `./gradlew testAllVersions` for shared/version-specific unit tests and the NeoForge-backed allocator storage regression. Build release artifacts per Minecraft line (for example `:fabric-1.20.1:build :forge-1.20.1:build`, then the 1.21.1 targets in a separate Gradle invocation); Loom production transforms for different Minecraft mapping sets are intentionally isolated.
+Use `./gradlew testAllVersions` for shared/version-specific unit tests and the NeoForge-backed allocator storage regression. Run `python tools/jenkins.py validate` to build all five targets in one Gradle invocation, run the harness and verify the packaged jars.
 
 The live-join CI matrix starts real Fabric and Forge dedicated servers and clients. The extended scenario uses a configured `[-1024,1024)` logical range over a vanilla-sized dense core, exercises blocks, fluid, block entities, POIs, lighting, persistence, rendering and player travel at both configured sparse edges, executes real `/setblock` commands at and just outside those limits, and loads canonical Waystones+Balm artifacts to verify high-Y Waystone placement/manager/client state.
 
-The release gate contains **44 required live cells**: 16 Fabric/Forge 1.20.1 core cells, 19 Create cells across Forge 1.20.1 and NeoForge 1.21.1, three port-runtime cells for Fabric 1.21.1 / NeoForge 1.21.1 / NeoForge 26.1.2, and six same-JVM rejoin cells covering all three modern targets. Each modern target tests both a migrated legacy `[-2032,2032)` dense save at Y=1,000,000 and a fresh `[-8,000,000,8,000,000)` world at Y=6,000,000. The reopen oracle validates generic vanilla block entities (chest, ender chest and shulker box) with full XYZ keys and requires them to enter a completed render section after save/close/reopen, without any interaction-triggered refresh. Both modern rejoin scenarios run at render distance 12 and also require visible solid geometry for ordinary blocks in two separate sections, including one without block entities.
+The release gate contains **62 live cases and 15 renderer configurations**. See [the test matrix](TESTING.md) for coverage and `python tools/jenkins.py plan --workers 8` for the current split. Each modern target tests both a migrated legacy `[-2032,2032)` dense save at Y=1,000,000 and a fresh `[-8,000,000,8,000,000)` world at Y=6,000,000. The reopen oracle validates generic vanilla block entities (chest, ender chest and shulker box) with full XYZ keys and requires them to enter a completed render section after save/close/reopen, without any interaction-triggered refresh. Both modern rejoin scenarios run at render distance 12 and also require visible solid geometry for ordinary blocks in two separate sections, including one without block entities.
 
 ## Generated sections
 

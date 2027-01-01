@@ -127,6 +127,7 @@ public final class LiveJoinTest {
     }
 
     public static boolean tick() {
+        if (isArmed() && preLoginChecked && Boolean.getBoolean("endless.test.weather")) LiveWeatherClient.checkWeather(Minecraft.getInstance());
         if (isArmed() && preLoginChecked) LiveCreatePlayerWorkflowClientTest.tick(Minecraft.getInstance());
         if (isArmed() && preLoginChecked) LiveCreateTrainClientTest.tick(Minecraft.getInstance());
         if (isArmed() && preLoginChecked) LiveCreateSurvivalClientTest.tick(Minecraft.getInstance());

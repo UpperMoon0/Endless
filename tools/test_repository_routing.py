@@ -1,7 +1,7 @@
 """Exercise the production repository declarations with real Gradle resolution.
 
-Set ENDLESS_TEST_GRADLE to an installed Gradle executable. The CI harness job
-installs the wrapper's version. HTTP is confined to a disposable loopback fixture;
+Set ENDLESS_TEST_GRADLE to an installed Gradle executable. The testHarness task
+uses the wrapper's installed distribution. HTTP is confined to a disposable loopback fixture;
 the production repositories and their TLS settings are unchanged.
 """
 import hashlib
@@ -13,7 +13,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 import zipfile
 
@@ -30,6 +32,42 @@ def repository_declarations():
         if depth == 0:
             return source[start:index+1]
     raise AssertionError('Unterminated production repositories block')
+
+
+class RoutingDirectory(tempfile.TemporaryDirectory):
+    def cleanup(self):
+        # The Windows Gradle client can exit just before its single-use JVM
+        # releases the daemon directory. Never rerun the test or ignore errors.
+        deadline = time.monotonic() + 10
+        daemon = Path(self.name) / 'gradle-home' / 'daemon'
+        while True:
+            try:
+                return super().cleanup()
+            except PermissionError as exc:
+                if (getattr(exc, 'winerror', None) != 32 or not exc.filename
+                        or not Path(exc.filename).is_relative_to(daemon) or time.monotonic() >= deadline):
+                    raise
+                time.sleep(0.1)
+
+
+class RoutingCleanupTests(unittest.TestCase):
+    def test_only_daemon_sharing_violations_are_retried(self):
+        for code, folder, retry in ((32, 'daemon', True), (5, 'daemon', False), (32, 'caches', False)):
+            with self.subTest(code=code, folder=folder):
+                error = PermissionError('busy')
+                error.winerror = code
+                directory = RoutingDirectory()
+                try:
+                    error.filename = str(Path(directory.name) / 'gradle-home' / folder / '8.14')
+                    with patch.object(tempfile.TemporaryDirectory, 'cleanup', side_effect=[error, None]) as cleanup:
+                        if retry:
+                            directory.cleanup()
+                        else:
+                            with self.assertRaises(PermissionError):
+                                directory.cleanup()
+                        self.assertEqual(cleanup.call_count, 2 if retry else 1)
+                finally:
+                    directory.cleanup()
 
 
 @unittest.skipUnless(GRADLE, 'Set ENDLESS_TEST_GRADLE to run the Gradle resolution regression')
@@ -72,7 +110,7 @@ class RepositoryRoutingTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            with tempfile.TemporaryDirectory() as temporary:
+            with RoutingDirectory() as temporary:
                 directory = Path(temporary)
                 (directory/'settings.gradle').write_text("rootProject.name='repository-routing-regression'\n")
                 # Evaluate the actual production DSL, not a copy of its filters.
@@ -125,6 +163,11 @@ tasks.register('verifyRouting') {
                 script = script.replace('@COORDINATES@', json.dumps(list(coordinates)))
                 (directory/'build.gradle').write_text(script)
                 environment = dict(os.environ, GRADLE_USER_HOME=str(directory/'gradle-home'))
+                if os.name == 'nt':
+                    # Windows locks Gradle's native DLLs beyond the fixture lifetime.
+                    native = Path(__file__).resolve().parents[1] / 'build' / 'routing-native'
+                    environment['JAVA_TOOL_OPTIONS'] = (environment.get('JAVA_TOOL_OPTIONS', '')
+                        + f' "-Dorg.gradle.native.dir={native}" -Dorg.gradle.vfs.watch=false')
                 process = subprocess.run([GRADLE, 'verifyRouting', '--no-daemon', '--console=plain', '--max-workers=1',
                     '-Dorg.gradle.jvmargs=-Xmx256m', '-Dorg.gradle.parallel=false'], cwd=directory,
                     env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)

@@ -30,7 +30,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /** NeoForge 1.21.1 bootstrap. */
 @Mod(Endless.MOD_ID)
 public final class EndlessNeoForge {
-    private static final int PROTOCOL = 7;
+    private static final int HEIGHT_PROTOCOL = 7;
 
     public EndlessNeoForge(IEventBus modBus) {
         Endless.init();
@@ -42,7 +42,8 @@ public final class EndlessNeoForge {
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                 player, new VerticalPagePayload(snapshot)));
 
-        NeoForge.EVENT_BUS.addListener(this::serverAboutToStart);
+        // C2Chunk applies its per-world terrain bounds at NORMAL priority.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, this::serverAboutToStart);
         NeoForge.EVENT_BUS.addListener(this::serverStarted);
         NeoForge.EVENT_BUS.addListener(this::serverTick);
         NeoForge.EVENT_BUS.addListener(this::chunkUnload);
@@ -59,9 +60,33 @@ public final class EndlessNeoForge {
             VerticalPagePayload::handle);
     }
 
+    private static int[] c2TerrainBounds() {
+        var c2 = net.neoforged.fml.ModList.get().getModContainerById("c2chunk");
+        if (c2.isEmpty() || !c2.get().getModInfo().getVersion().toString().equals("0.0.6")) return null;
+        try {
+            var type = Class.forName("com.example.c2chunk.config.CubicConfig");
+            Object cfg = type.getField("instance").get(null);
+            if (!type.getField("enabled").getBoolean(cfg)) return null;
+            boolean floor = type.getField("generateBedrockFloor").getBoolean(cfg);
+            int min = type.getField(floor ? "bedrockFloorY" : "minWorldHeight").getInt(cfg);
+            int max = type.getField("maxWorldHeight").getInt(cfg);
+            return new int[]{min, max};
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot determine C2Chunk terrain bounds", e);
+        }
+    }
+
+    static void requireTerrainMatch(int[] local, int min, int max) {
+        if (local != null && (local[0] != min || local[1] != max)) {
+            throw new IllegalStateException("C2Chunk client terrain [" + local[0] + ", " + local[1]
+                + ") differs from server terrain [" + min + ", " + max
+                + "). Match the client C2Chunk settings to the saved server world before reconnecting.");
+        }
+    }
+
     private void serverAboutToStart(ServerAboutToStartEvent event) {
         Endless.serverInit();
-        EndlessHeights.loadPersistedRange(event.getServer());
+        EndlessHeights.loadPersistedRange(event.getServer(), c2TerrainBounds());
         EndlessLogicalHeights.activate();
     }
 
@@ -71,6 +96,7 @@ public final class EndlessNeoForge {
 
     private void serverTick(ServerTickEvent.Post event) {
         VerticalNetworkBridge.tickServer(event.getServer());
+        if (Boolean.getBoolean("endless.test.aeronautics")) AeronauticsTest.tick(event.getServer().overworld());
     }
 
     private void chunkUnload(ChunkEvent.Unload event) {
@@ -116,7 +142,7 @@ public final class EndlessNeoForge {
                 EndlessHeights.getMinBuildHeight(), EndlessHeights.getMaxBuildHeight(),
                 EndlessHeights.getDenseMinBuildHeight(), EndlessHeights.getDenseMaxBuildHeight(),
                 EndlessLogicalHeights.MIN_BUILD_HEIGHT, EndlessLogicalHeights.MAX_BUILD_HEIGHT,
-                PROTOCOL);
+                HEIGHT_PROTOCOL);
         }
 
         static HeightSyncPayload read(FriendlyByteBuf buf) {
@@ -142,15 +168,16 @@ public final class EndlessNeoForge {
 
         static void handle(HeightSyncPayload payload, IPayloadContext context) {
             context.enqueueWork(() -> {
-                if (payload.protocol != PROTOCOL
+                if (payload.protocol != HEIGHT_PROTOCOL
                     || payload.envelopeMin != EndlessLogicalHeights.MIN_BUILD_HEIGHT
                     || payload.envelopeMax != EndlessLogicalHeights.MAX_BUILD_HEIGHT) {
                     throw new IllegalStateException("Server uses an incompatible Endless height protocol");
                 }
+                requireTerrainMatch(c2TerrainBounds(), payload.denseMin, payload.denseMax);
                 EndlessHeights.applyEffective(
                     payload.logicalMin, payload.logicalMax, payload.denseMin, payload.denseMax);
                 EndlessLogicalHeights.activate();
-            }).thenRun(() -> context.reply(new HeightAckPayload(PROTOCOL)));
+            }).thenRun(() -> context.reply(new HeightAckPayload(HEIGHT_PROTOCOL)));
         }
     }
 
@@ -167,7 +194,7 @@ public final class EndlessNeoForge {
         }
 
         static void handle(HeightAckPayload payload, IPayloadContext context) {
-            if (payload.protocol != PROTOCOL) {
+            if (payload.protocol != HEIGHT_PROTOCOL) {
                 context.disconnect(net.minecraft.network.chat.Component.literal(
                     "Client uses an incompatible Endless height protocol."));
                 return;

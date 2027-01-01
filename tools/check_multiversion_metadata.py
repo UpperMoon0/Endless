@@ -81,7 +81,7 @@ def require(condition: bool, message: str) -> None:
 
 settings = (ROOT / "settings.gradle").read_text(encoding="utf-8")
 build = (ROOT / "build.gradle").read_text(encoding="utf-8")
-release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+from jenkins import MODULES
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
 expected_by_version = {
@@ -100,7 +100,7 @@ for target in TARGETS:
     require(f"'{module}'" in settings, f"{module} is missing from settings.gradle")
     for task in RUN_TASKS[module]:
         require(task in build, f"{task} is missing from the root run-task matrix")
-    require(f"project: {module}" in release, f"{module} is missing from the release build matrix")
+    require(module in MODULES, f"{module} is missing from the release build matrix")
     require(mc in readme, f"README does not mention supported Minecraft {mc}")
 
     resource = ROOT / module / "src/main/resources" / target["resource"]

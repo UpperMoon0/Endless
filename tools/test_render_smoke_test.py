@@ -22,7 +22,7 @@ class RenderSmokeTest(unittest.TestCase):
         self.request = {'shots': [{'name': 'fixture-1000000'}]}
         self.record = dict(file='fixture-1000000.png', fixtureY=1_000_000,
                            embeddium=True, oculus=False, shadersActive=False, dimension='minecraft:overworld',
-                           width=640, height=360, sampledColors=100, markerPixels=30,
+                           width=640, height=360, sampledColors=100, markerPixels=30, chestPixels=7,
                            frameTimeP95Ms=12, renderThreadAllocatedBytes=1024,
                            compatibilityRegressions='dense roof edits, complete mesh output, '
                            'unload/cancel/late upload, distant sky page/removal, snapshot halo')
@@ -49,6 +49,17 @@ class RenderSmokeTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'Vertical LOD GPU'):
             smoke.validate(self.root,self.request,False)
 
+    def test_return_capture_requires_reopened_world(self):
+        self.record.update(file='fixture-return.png', fixtureY=320)
+        self.request = {'shots': [{'name': 'fixture-return'}]}
+        (self.root / self.record['file']).write_bytes(b'fixture')
+        self.write()
+        with self.assertRaisesRegex(RuntimeError, 'native renderer world rejoin'):
+            smoke.validate(self.root, self.request, False)
+        self.record['sameJvmRejoin'] = True
+        self.write()
+        self.assertEqual(1, len(smoke.validate(self.root, self.request, False)))
+
     def test_requires_global_renderer_lifecycle_receipt(self):
         self.record['nativeRegressionMeasurements'].pop('globalRendererLifecycle')
         self.write()
@@ -68,7 +79,7 @@ class RenderSmokeTest(unittest.TestCase):
             smoke.validate(self.root, self.request, False)
 
     def test_rejects_wrong_renderer_and_blank_frame(self):
-        for changes in (dict(oculus=True), dict(embeddium=False), dict(shadersActive=True), dict(sampledColors=1), dict(markerPixels=0)):
+        for changes in (dict(oculus=True), dict(embeddium=False), dict(shadersActive=True), dict(sampledColors=1), dict(markerPixels=0), dict(chestPixels=0)):
             saved = self.record.copy()
             self.record.update(changes)
             self.write()
@@ -123,6 +134,14 @@ class RenderSmokeTest(unittest.TestCase):
             smoke.validate(self.root, self.request, False)
         self.record['denseEditWorkload'] = dict(frames=120, edits=7680, dirtyNotifications=130680,
             frameTimeP95Ms=20, renderThreadAllocatedBytes=2048)
+        for ratio in (None, 1.21, 0):
+            if ratio is not None:
+                self.record['denseCloneComparison'] = dict(pairs=20, clonesPerBatch=128, nativeNs=100,
+                                                           adapterNs=110, medianRatio=ratio)
+            self.write()
+            with self.assertRaisesRegex(RuntimeError, 'Dense clone comparison'):
+                smoke.validate(self.root, self.request, False)
+        self.record['denseCloneComparison']['medianRatio'] = 1.1
         self.write()
         self.assertEqual(1, len(smoke.validate(self.root, self.request, False)))
 

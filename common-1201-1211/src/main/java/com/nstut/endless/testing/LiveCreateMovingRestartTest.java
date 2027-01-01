@@ -1,5 +1,7 @@
 package com.nstut.endless.testing;
 
+import com.nstut.endless.vertical.EndlessVerticalEngine;
+
 import com.nstut.endless.compat.create.CreateFullPosition;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -31,6 +33,137 @@ public final class LiveCreateMovingRestartTest {
     public static final String PASS = "ENDLESS_CREATE_MOVING_RESTART_PASS";
     private LiveCreateMovingRestartTest() {}
     private static Path checkpoint(ServerLevel level) { return level.getServer().getWorldPath(LevelResource.ROOT).resolve("endless-live-moving-checkpoint.snbt"); }
+
+    private static final int[] ACTIVE_HEIGHTS = {-66, 318, -1_000_002, 999_998, 318};
+    private static final float[] priorAngles = new float[ACTIVE_HEIGHTS.length];
+
+    private static BlockPos activeOrigin(int index) {
+        // The fifth assembly puts its sticker at 319 and the chest at 320.
+        int coordinate = index == 4 ? 2051 : 2056;
+        return new BlockPos(coordinate, ACTIVE_HEIGHTS[index], coordinate);
+    }
+    private static int activeAge;
+    private static int stage;
+    private static ListTag active;
+
+    /** Run on a remote ticket, release it while rotating, then revisit and cold restart. */
+    public static boolean awaitActive(ServerLevel level, boolean restart) throws Exception {
+        if (stage == 4) return true;
+        Path path = checkpoint(level).resolveSibling("endless-active-bearing.snbt");
+        if (stage == 1) {
+            if (level.getChunkSource().hasChunk(128, 128)
+                    || !EndlessVerticalEngine.world(level).loadedPageYs(128, 128).isEmpty()) return false;
+            require(level.setChunkForced(128, 128, true), "failed to revisit remote bearing chunk");
+            stage = 2;
+            activeAge = 0;
+            return false;
+        }
+        if (!level.getChunkSource().isPositionTicking(net.minecraft.world.level.ChunkPos.asLong(128, 128))) return false;
+        if (activeAge++ == 0 && stage == 0) {
+            if (restart) {
+                active = TagParser.parseTag(Files.readString(path)).getList("Cases", 10);
+                require(active.size() == ACTIVE_HEIGHTS.length, "missing active bearing checkpoint");
+                stage = 3;
+            } else {
+                active = new ListTag();
+                for (int i = 0; i < ACTIVE_HEIGHTS.length; i++) {
+                    BlockPos pos = activeOrigin(i);
+                    for (BlockPos clear : BlockPos.betweenClosed(pos.offset(-3,-1,-3), pos.offset(3,3,3)))
+                        level.setBlock(clear, Blocks.AIR.defaultBlockState(), 18);
+                    level.setBlock(pos, block("mechanical_bearing").setValue(BlockStateProperties.FACING, Direction.UP), 18);
+                    BlockPos payload = pos.above();
+                    level.setBlock(payload, Blocks.SLIME_BLOCK.defaultBlockState(), 18);
+                    level.setBlock(payload.west(), block("mechanical_drill").setValue(BlockStateProperties.FACING, Direction.WEST), 18);
+                    BlockPos mount = payload.east();
+                    BlockState support = Blocks.STONE.defaultBlockState();
+                    if (i == 1 || i == 3) support = sticky(block("linear_chassis").setValue(BlockStateProperties.AXIS, Direction.Axis.Y), "sticky_top");
+                    if (i == 2 || i == 4) support = sticky(block("sticker").setValue(BlockStateProperties.FACING, Direction.UP), "extended");
+                    level.setBlock(mount, support, 18);
+                    level.setBlock(mount.above(), Blocks.CHEST.defaultBlockState(), 18);
+                    ((ChestBlockEntity) level.getBlockEntity(mount.above())).setItem(0, new ItemStack(Items.DIAMOND, 7));
+                    if (i == 0) {
+                        var glue = Class.forName("com.simibubi.create.content.contraptions.glue.SuperGlueEntity")
+                            .getConstructor(net.minecraft.world.level.Level.class, net.minecraft.world.phys.AABB.class)
+                            .newInstance(level, new net.minecraft.world.phys.AABB(mount).expandTowards(0, 1, 0));
+                        require(level.addFreshEntity((Entity) glue), "glue placement failed");
+                    }
+                    level.setBlock(pos.below(), block("creative_motor").setValue(BlockStateProperties.FACING, Direction.UP), 3);
+                    Object speed = field(level.getBlockEntity(pos.below()), "generatedSpeed");
+                    speed.getClass().getMethod("setValue", int.class).invoke(speed, 8);
+                }
+            }
+        }
+        if (activeAge == 50) {
+            for (int i = 0; i < ACTIVE_HEIGHTS.length; i++) {
+                var bearing = level.getBlockEntity(activeOrigin(i));
+                priorAngles[i] = ((Number) field(bearing, "angle")).floatValue();
+            }
+        }
+        if (activeAge < 60) return false;
+        for (int i = 0; i < ACTIVE_HEIGHTS.length; i++) {
+            BlockPos pos = activeOrigin(i);
+            Object controller = level.getBlockEntity(pos);
+            float angle = ((Number) field(controller, "angle")).floatValue();
+            require(Math.abs(net.minecraft.util.Mth.wrapDegrees(angle - priorAngles[i])) > 1,
+                "bearing stalled at " + pos + " stage=" + stage);
+            Object motor = level.getBlockEntity(pos.below());
+            Entity entity = (Entity) field(controller, "movedContraption");
+            require(entity != null && entity.isAlive() && Math.abs(entity.getY() - pos.getY()) < 4,
+                "active bearing missing at " + pos + " stage=" + stage);
+            Object network = call(controller, "getOrCreateNetwork");
+            require(network == call(motor, "getOrCreateNetwork") && (int) call(network, "getSize") == 2
+                && ((java.util.Map<?, ?>) field(network, "members")).size() == 2
+                && Math.abs(((Number) call(controller, "getSpeed")).floatValue()) == 8,
+                "active bearing membership or speed changed at " + pos);
+            var state = LiveCreateNbt.writeContraption(level, call(entity, "getContraption"));
+            require(!state.getList("Actors", 10).isEmpty() && !state.getList("items", 10).isEmpty()
+                && level.isEmptyBlock(pos.above(2).east()), "missing actor or inventory at " + pos);
+            var record = new CompoundTag();
+            record.putString("Uuid", entity.getUUID().toString());
+            record.put("items", state.get("items").copy());
+            record.putFloat("stress", ((Number) call(network, "calculateStress")).floatValue());
+            record.putFloat("capacity", ((Number) call(network, "calculateCapacity")).floatValue());
+            if (stage == 0) active.add(record);
+            else require(active.getCompound(i).equals(record), "active machine changed " + pos + " stage=" + stage);
+            if (restart) {
+                declared(controller, "disassemble");
+                // The bearing stops at its current quarter turn, which depends on
+                // the number of ticks between server startup and the client joining.
+                BlockPos center = pos.above();
+                require(level.getBlockState(center).is(Blocks.SLIME_BLOCK), "missing hub at " + center);
+                var support = i == 0 ? Blocks.STONE : block(i == 2 || i == 4 ? "sticker" : "linear_chassis").getBlock();
+                int chests = 0, blocks = 0;
+                for (BlockPos part : BlockPos.betweenClosed(center.offset(-2, 0, -2), center.offset(2, 1, 2))) {
+                    if (!level.isEmptyBlock(part)) blocks++;
+                    if (!(level.getBlockEntity(part) instanceof ChestBlockEntity chest)) continue;
+                    chests++;
+                    BlockPos arm = part.below().subtract(center);
+                    require(arm.getY() == 0 && Math.abs(arm.getX()) + Math.abs(arm.getZ()) == 1
+                        && level.getBlockState(part.below()).is(support)
+                        && level.getBlockState(center.subtract(arm)).is(block("mechanical_drill").getBlock())
+                        && chest.countItem(Items.DIAMOND) == 7, "invalid disassembled payload at " + part);
+                }
+                require(chests == 1 && blocks == 4, "unexpected disassembled blocks at " + pos
+                    + " chests=" + chests + " blocks=" + blocks);
+            }
+        }
+        if (stage == 0) {
+            CompoundTag checkpoint = new CompoundTag();
+            checkpoint.put("Cases", active);
+            Files.writeString(path, checkpoint.toString());
+            require(level.setChunkForced(128, 128, false), "active unload ticket remained");
+            stage = 1;
+            return false;
+        }
+        stage = 4;
+        System.out.println("ENDLESS_ACTIVE_BEARING_PASS restart=" + restart + " variants=5 rotating=true");
+        return true;
+    }
+
+    private static BlockState sticky(BlockState state, String name) {
+        var property = (net.minecraft.world.level.block.state.properties.BooleanProperty) state.getBlock().getStateDefinition().getProperty(name);
+        return state.setValue(property, true);
+    }
 
     public static void prepare(ServerLevel level) throws Exception {
         ListTag cases = new ListTag();

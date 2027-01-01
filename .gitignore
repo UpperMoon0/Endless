@@ -130,3 +130,5 @@ logs/
 /docs/benchmarks/**/results.json
 /docs/benchmarks/**/summary.json
 /docs/benchmarks/**/validation.json
+
+/release-output/

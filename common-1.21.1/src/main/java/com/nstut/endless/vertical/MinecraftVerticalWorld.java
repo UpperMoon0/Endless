@@ -347,7 +347,7 @@ public final class MinecraftVerticalWorld {
         if (cached != ColumnHeightCache.UNKNOWN) {
             return cached;
         }
-        int top = findExtendedTop(type, chunkX, chunkZ, blockX & 15, blockZ & 15);
+        int top = findExtendedTop(type, chunkX, chunkZ, blockX & 15, blockZ & 15, Integer.MAX_VALUE);
         int result = top == Integer.MIN_VALUE ? Integer.MIN_VALUE : top + 1;
         heightCache.put(key, local, type.ordinal(), result);
         return result;
@@ -546,10 +546,16 @@ public final class MinecraftVerticalWorld {
         }
     }
 
-    private int findExtendedTop(Heightmap.Types type, int chunkX, int chunkZ, int localX, int localZ) {
+    /** Next populated column cell for a descending map scan. Never walk unallocated gaps. */
+    public synchronized int surfaceAtOrBelow(int chunkX, int chunkZ, int localX, int localZ, int ceiling) {
+        return findExtendedTop(Heightmap.Types.WORLD_SURFACE, chunkX, chunkZ, localX, localZ, ceiling);
+    }
+
+    private int findExtendedTop(Heightmap.Types type, int chunkX, int chunkZ, int localX, int localZ, int ceiling) {
         List<Integer> pageYs = allPageYs(chunkX, chunkZ);
         for (int pageIndex = pageYs.size() - 1; pageIndex >= 0; pageIndex--) {
             int pageY = pageYs.get(pageIndex);
+            if (VerticalPageLayout.sectionY(pageY, 0) > (ceiling >> 4)) continue;
             VerticalPage<LevelChunkSection> page = getPage(
                 new VerticalPagePos(chunkX, pageY, chunkZ), false, true);
             if (page == null) {
@@ -561,7 +567,8 @@ public final class MinecraftVerticalWorld {
                     continue;
                 }
                 int sectionY = VerticalPageLayout.sectionY(pageY, localSection);
-                for (int localY = 15; localY >= 0; localY--) {
+                if (sectionY > (ceiling >> 4)) continue;
+                for (int localY = sectionY == (ceiling >> 4) ? ceiling & 15 : 15; localY >= 0; localY--) {
                     BlockState state = section.getBlockState(localX, localY, localZ);
                     if (heightMatches(type, state)) {
                         return sectionY * 16 + localY;

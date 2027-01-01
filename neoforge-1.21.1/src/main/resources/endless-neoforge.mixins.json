@@ -5,11 +5,30 @@
   "minVersion": "0.8",
   "plugin": "com.nstut.endless.neoforge.mixin.CreateDistMixinPlugin",
   "mixins": [
+    "ShutdownUnloadsMixin",
+    "compat.Ae2ChunkLoadStateMixin",
+    "compat.SableBoundsMixin",
     "compat.CreateBlockHelperMixin",
     "compat.CreateSymmetryMirrorDistMixin",
     "compat.CreateMinecartAttachmentMixin"
   ],
   "client": [
+    "compat.SableDrawProbeMixin",
+    "compat.JourneyWaypointMixin",
+    "compat.JourneyCaveMixin",
+    "compat.JourneyChunkAccessor",
+    "compat.JourneySurfaceMixin",
+    "compat.JourneyCeilingMixin",
+    "compat.JourneyBlockMixin",
+    "compat.JourneySliceMixin",
+    "compat.XaeroRoofMixin",
+    "compat.XaeroMiniMixin",
+    "compat.XaeroWriterMixin",
+    "compat.XaeroLayerMixin",
+    "compat.XaeroPixelMixin",
+    "compat.XaeroTextureMixin",
+    "compat.XaeroMissingHeightMixin",
+    "compat.XaeroArchiveMixin",
     "NeoForgeBlockStatePredictionHandlerMixin"
   ],
   "injectors": {

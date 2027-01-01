@@ -20,7 +20,7 @@ C. baseline-no-endless — a genuine vanilla server (official Mojang jar, no
 In every scenario a successful join prints ENDLESS_LIVE_JOIN_TEST_PASS; a
 failed one prints ENDLESS_LIVE_JOIN_TEST_FAIL.
 
-Used by .github/workflows/live-join-test.yml to detect regressions in the
+Used by Jenkins (tools/jenkins.py) to detect regressions in the
 login-phase height sync on both loaders before the PR merges.
 A compile-passing build that fails this test would still be rejected.
 """
@@ -365,6 +365,14 @@ SCENARIOS = [
         server_port=25576,
     ),
     Scenario(
+        id="weather",
+        description="Overworld rain control and dry Nether below and above roof",
+        server_kind="modded", server_config=FAR_BUILD_HEIGHT, client_config=VANILLA_BUILD_HEIGHT,
+        expected=FAR_BUILD_HEIGHT, server_port=25588,
+        required_server_markers=("ENDLESS_WEATHER_SERVER_PASS",),
+        required_client_markers=("ENDLESS_WEATHER_CLIENT_PASS",),
+    ),
+    Scenario(
         id="far-envelope",
         description="full sparse representation envelope smoke without logical-height scans",
         server_kind="modded",
@@ -458,7 +466,7 @@ SCENARIOS.append(Scenario(
         marker for marker in SCENARIOS[0].required_server_markers
         if marker != "ENDLESS_WAYSTONES_SPARSE_PASS"
     ) + ("ENDLESS_CREATE_SPARSE_PASS", "ENDLESS_CREATE_KINETIC_PASS", "ENDLESS_CREATE_SURVIVAL_SERVER_PASS"),
-    required_client_markers=SCENARIOS[0].required_client_markers + ("ENDLESS_CREATE_ROTATION_SYNC_PASS", "ENDLESS_CREATE_SOUND_POSITIONS_PASS", "ENDLESS_CREATE_CLIENT_INTERACTION_PASS", "ENDLESS_CREATE_DESTRUCTION_POSITIONS_PASS", "ENDLESS_CREATE_SURVIVAL_CLIENT_PASS",),
+    required_client_markers=SCENARIOS[0].required_client_markers + ("ENDLESS_CREATE_ROTATION_SYNC_PASS", "ENDLESS_FLYWHEEL_LIGHT_POSITION_PASS shafts=600", "ENDLESS_ELEVATOR_VISUAL_PASS count=3", "ENDLESS_CREATE_SOUND_POSITIONS_PASS", "ENDLESS_CREATE_CLIENT_INTERACTION_PASS", "ENDLESS_CREATE_DESTRUCTION_POSITIONS_PASS", "ENDLESS_CREATE_SURVIVAL_CLIENT_PASS",),
 ))
 
 SCENARIOS.append(Scenario(
@@ -487,7 +495,7 @@ SCENARIOS.append(Scenario(
     server_kind="modded", server_config=MILLION_BUILD_HEIGHT, client_config=VANILLA_BUILD_HEIGHT,
     expected=MILLION_BUILD_HEIGHT, server_port=25586, create=True,
     required_server_markers=("ENDLESS_CREATE_TRAIN_SERVER_PASS",),
-    required_client_markers=("ENDLESS_CREATE_TRAIN_CLIENT_PASS",),
+    required_client_markers=("ENDLESS_CREATE_TRAIN_CLIENT_PASS", "ENDLESS_TRAIN_FRAME_PASS"),
 ))
 
 CREATE_GAMEPLAY_GROUPS = ("Contraptions", "Fluids", "Items", "Misc", "Processing", "Regressions")
@@ -538,6 +546,51 @@ LIVE_CASES = tuple(
     for target in PORT_REJOIN_TARGETS
     for scenario_id in ("same-jvm-rejoin", "same-jvm-rejoin-full-envelope")
 )
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="ftb-cold-restart", description="Pinned FTB claim, force load and ticket release",
+                         server_port=25587))
+LIVE_CASES += (("neoforge-1.21.1", "ftb-cold-restart"),)
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="ae2-cold-restart", description="AE2 drive grid recovery and partition",
+                         required_client_markers=("ENDLESS_AE2_TERMINAL_PASS y=1000000 emeralds=17",),
+                         server_port=25592))
+LIVE_CASES += (("neoforge-1.21.1", "ae2-cold-restart"),)
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="c2chunk-cold-restart", description="C2Chunk dedicated terrain recovery and eviction",
+                         server_port=25593))
+LIVE_CASES += (("neoforge-1.21.1", "c2chunk-cold-restart"),)
+for profile, description, markers in (
+    ("maps-probe", "JourneyMap and Xaero waypoint save and rejoin",
+     ("ENDLESS_XAERO_PIXEL_PASS", "ENDLESS_JOURNEY_READY_PASS create=true", "ENDLESS_JOURNEY_READY_PASS create=false",
+      "ENDLESS_MAP_ARCHIVE_PASS create=true pixels=256", "ENDLESS_MAP_ARCHIVE_PASS create=false pixels=256",
+      "ENDLESS_MAP_TERRAIN_PASS create=true", "ENDLESS_MAP_TERRAIN_PASS create=false",
+      "ENDLESS_MAP_TRAVEL_PASS xaero=2 journey=2 worldMapY=32767",
+      "ENDLESS_WAYPOINT_PASS create=true points=5", "ENDLESS_WAYPOINT_PASS create=false points=5")),
+    ("c2chunk-probe", "C2Chunk dense terrain and sparse rejoin", ("ENDLESS_C2_LAYOUT_PASS sections=32", "ENDLESS_C2_SEAMS_PASS")),
+):
+    base = next(s for s in SCENARIOS if s.id == "same-jvm-rejoin-full-envelope")
+    SCENARIOS.append(replace(base, id=profile, description=description,
+                             required_client_markers=base.required_client_markers + markers))
+    LIVE_CASES += (("neoforge-1.21.1", profile),)
+train = next(s for s in SCENARIOS if s.id == "create-train-workflows")
+for lane in (1, 2, 7, 8):
+    scenario = replace(train, id=f"train-restart-{lane}", description="Native train schedule across JVM restart",
+                       required_server_markers=("ENDLESS_TRAIN_CHECKPOINT", "ENDLESS_TRAIN_RESUMED",
+                                                "ENDLESS_CREATE_TRAIN_CASE_PASS"),
+                       required_client_markers=("ENDLESS_TRAIN_RESTART_CLIENT_PASS",))
+    SCENARIOS.append(scenario)
+    LIVE_CASES += tuple((loader, scenario.id) for loader in ("forge-1.20.1", "neoforge-1.21.1"))
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "weather"),
+                         id="weather-compare", description="Nether relog with and without Endless"))
+LIVE_CASES += (("fabric-1.20.1", "weather-compare"),)
+SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
+                         id="active-bearing", description="Moving bearing ticket eviction and restart", server_port=25591))
+LIVE_CASES += (("forge-1.20.1", "active-bearing"), ("neoforge-1.21.1", "active-bearing"))
+# The Jenkins worker leases one loopback port for its serial lane, including
+# train, weather and restart subprocesses. Integrated clients do not bind it.
+if "ENDLESS_CI_PORT" in os.environ:
+    SCENARIOS = [replace(s, server_port=int(os.environ["ENDLESS_CI_PORT"])) if s.server_port else s
+                 for s in SCENARIOS]
 SCENARIO_BY_ID = {scenario.id: scenario for scenario in SCENARIOS}
 
 
@@ -684,6 +737,8 @@ def wait_for_live_join_outcome(
                 f"{label}: server reported failure: {server_failure.rstrip()}"
             )
 
+        if any("ModLoadingCrashException: Mod loading has failed" in line for line in client_output.history):
+            raise RuntimeError(f"{label}: client mod loading failed")
         outcome = client_output.poll_for(CLIENT_OUTCOME_MARKERS)
         if outcome is not None:
             return outcome
@@ -763,7 +818,8 @@ def command(root: Path, task: str) -> list[str]:
         task,
         "--no-daemon",
         "--console=plain",
-        "--max-workers=4",
+        "--max-workers=2",
+        "-Dfabric.loom.ci=true",
         "-Dorg.gradle.jvmargs=-Xmx2048m",
     ]
 
@@ -775,6 +831,8 @@ def popen(cmd: list[str], root: Path, env: dict[str, str] | None = None) -> subp
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
         "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
         "bufsize": 1,
     }
     if env is not None:
@@ -924,9 +982,11 @@ def prepare_server(module_dir: Path, scenario: Scenario) -> None:
     server_dir = module_dir / "run" / "live-join" / "server"
     reset_dir(server_dir)
     (server_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
-    test_world = "level-type=minecraft:flat\nlevel-seed=0\n" if scenario.id.startswith("create-gameplay-") or scenario.id in ("create-player-workflows", "create-train-workflows") else ""
+    test_world = "level-type=minecraft:flat\nlevel-seed=0\n" if scenario.id.startswith("create-gameplay-") or scenario.id in ("weather", "create-player-workflows", "create-train-workflows") else ""
+    if scenario.id == "c2chunk-cold-restart":
+        test_world = "level-seed=12345\n"
     (server_dir / "server.properties").write_text(
-        "online-mode=false\n"
+        "online-mode=false\nserver-ip=127.0.0.1\n"
         f"server-port={scenario.server_port}\n"
         "level-name=live-join-world\n"
         f"motd=Endless live join test ({scenario.server_kind})\n"
@@ -946,6 +1006,8 @@ def prepare_server(module_dir: Path, scenario: Scenario) -> None:
     # Scenario A uses an extended server-side range; scenario B writes the
     # vanilla range on purpose. The test asserts the client picks up the
     # server's range despite its own (deliberately disagreeing) config.
+    if scenario.id == "c2chunk-cold-restart":
+        configure_c2(server_dir)
     write_endless_config(server_dir / "config", scenario.server_config)  # type: ignore[arg-type]
 
 
@@ -957,6 +1019,7 @@ def prepare_client_dir(client_dir: Path, module: str, config: dict, render_dista
         "narrator:0\n"
         "narratorHotkey:false\n"
         "onboardAccessibility:false\n"
+        "pauseOnLostFocus:false\n"
         "skipMultiplayerWarning:true\n"
         f"renderDistance:{render_distance}\n"
         "simulationDistance:5\n"
@@ -976,10 +1039,18 @@ def prepare_client_dir(client_dir: Path, module: str, config: dict, render_dista
         )
 
 
+def configure_c2(directory: Path, minimum=-192, maximum=448) -> None:
+    path = directory / "config/c2chunk.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(enabled=True, version="0.0.6", minWorldHeight=minimum, maxWorldHeight=maximum)))
+
+
 def prepare_client(module_dir: Path, module: str, scenario: Scenario) -> None:
     prepare_client_dir(
         module_dir / "run" / "live-join" / "client", module, scenario.client_config
     )
+    if scenario.id == "c2chunk-cold-restart":
+        configure_c2(module_dir / "run/live-join/client")
 
 
 def prepare_integrated_client(module_dir: Path, module: str, scenario: Scenario) -> None:
@@ -991,6 +1062,16 @@ def prepare_integrated_client(module_dir: Path, module: str, scenario: Scenario)
 
 def scenario_env(scenario: Scenario, cold_phase: str = "") -> dict[str, str]:
     env = dict(os.environ)
+    for key in ("ENDLESS_TRAIN_RESTART", "ENDLESS_TRAIN_LANE", "ENDLESS_WEATHER_PHASE", "ENDLESS_WEATHER_CONTROL"):
+        env.pop(key, None)
+    env["ENDLESS_ACTIVE_CREATE"] = str(scenario.id == "active-bearing").lower()
+    env["ENDLESS_TEST_WEATHER"] = str(scenario.id == "weather").lower()
+    env["ENDLESS_C2_PROBE"] = str(scenario.id in ("c2chunk-probe", "c2chunk-cold-restart")).lower()
+    env["ENDLESS_C2_DEDICATED"] = str(scenario.id == "c2chunk-cold-restart").lower()
+    env["ENDLESS_MAP_PROBE"] = str(scenario.id == "maps-probe").lower()
+    env["ENDLESS_AERO_PROBE"] = "false"
+    env["ENDLESS_TEST_AE2"] = str(scenario.id == "ae2-cold-restart").lower()
+    env["ENDLESS_TEST_FTB"] = str(scenario.id == "ftb-cold-restart").lower()
     env["ENDLESS_TEST_EXPECTED_MIN"] = str(scenario.expected["minBuildHeight"])
     env["ENDLESS_TEST_EXPECTED_MAX"] = str(scenario.expected["maxBuildHeight"])
     env["ENDLESS_TEST_PORT"] = str(scenario.server_port)
@@ -1027,6 +1108,7 @@ def run_live_session(
         server = popen(command(root, f":{module}:runLiveJoinTestServer"), root, env=env)
     server_output = OutputPump(server, f"{label}/server", evidence / "server.log")
     client: subprocess.Popen[str] | None = None
+    guest = None
     try:
         if server_output.wait_for(SERVER_READY_MARKERS, timeout, fail_markers=SERVER_FATAL_MARKERS) is None:
             raise RuntimeError(f"{label}: server did not become ready")
@@ -1041,6 +1123,14 @@ def run_live_session(
         if PASS_MARKER not in outcome:
             raise RuntimeError(f"{label}: client reported failure: {outcome.rstrip()}")
 
+        if scenario.id == "ftb-cold-restart" and env.get("ENDLESS_TEST_COLD_RESTART_PHASE") == "B":
+            prepare_client_dir(root / module / "run/live-join/guest", module, scenario.client_config)
+            guest, guest_output = launch_graphical_client(
+                client_cmd, root, dict(env, ENDLESS_FTB_GUEST="true"), f"{label}/guest", evidence / "guest.log"
+            )
+            guest_result = wait_for_live_join_outcome(guest_output, server_output, timeout, f"{label}/guest")
+            if not guest_result or PASS_MARKER not in guest_result:
+                raise RuntimeError(f"{label}: guest login failed {guest_result}")
         wait_for_session_completion(
             client_output, server_output, max(timeout, 1800) if scenario.id.startswith("create-gameplay-") else max(timeout, 600) if scenario.id in ("create-player-workflows", "create-train-workflows") else min(timeout, 90), label,
             required_server_markers, required_client_markers,
@@ -1049,6 +1139,8 @@ def run_live_session(
         stop_tree(client)
         client = None
     finally:
+        if guest is not None:
+            stop_tree(guest)
         if client is not None:
             stop_tree(client)
         stop_tree(server, graceful_server=True)
@@ -1100,6 +1192,24 @@ def cold_restart_server_markers(scenario: Scenario, phase: str) -> tuple[str, ..
     if not scenario.cold_restart or phase not in ("A", "B"):
         raise ValueError("cold-restart evidence requires phase A or B of a cold-restart scenario")
     markers = (f"ENDLESS_COLD_RESTART_PHASE_{phase}_PASS",) + scenario.required_server_markers
+    if scenario.id == "ae2-cold-restart":
+        markers += ("ENDLESS_AE2_LOCATORS_PASS cases=18",)
+        markers += tuple(f"ENDLESS_AE2_GRID_PASS phase={phase} y={y}" for y in (160, -1000000, 1000000))
+    if scenario.id == "active-bearing":
+        markers += ("ENDLESS_ACTIVE_BEARING_PASS restart=" + str(phase == "B").lower() + " variants=5 rotating=true",)
+    if scenario.id == "c2chunk-cold-restart":
+        markers += (f"ENDLESS_C2_REMOTE_PASS phase={phase} sections=40" + (" evicted=true" if phase == "B" else ""),)
+    if scenario.id in ("cold-restart", "ae2-cold-restart", "active-bearing", "c2chunk-cold-restart"):
+        markers += (f"ENDLESS_REMOTE_TICKET_{phase}_PASS",)
+    if phase == "B" and scenario.id in ("ftb-cold-restart", "ae2-cold-restart"):
+        markers += (f"ENDLESS_REVISIT_PASS mod={scenario.id.split('-')[0]} pagesEvicted=true barrels=3",)
+    if scenario.id == "ftb-cold-restart":
+        markers += (f"ENDLESS_FTB_TICKET_{phase}_PASS",)
+        if phase == "B":
+            markers += tuple(f"ENDLESS_FTB_VISITOR_DENIED y={y} ownerBlockIntact=true"
+                             for y in (160, -1000000, 1000000))
+        markers += tuple(f"ENDLESS_FTB_EDIT_PASS y={y} guestAutomationDenied=true"
+                         for y in (160, -1000000, 1000000))
     if phase == "A" and scenario.create:
         markers += ("ENDLESS_CREATE_MOVING_RESTART_PREPARED", "ENDLESS_CREATE_FACTORY_RESTART_PREPARED", "ENDLESS_CREATE_LOGISTICS_RESTART_PREPARED", "ENDLESS_CREATE_GANTRY_RESTART_PREPARED", "ENDLESS_CREATE_CLOCKWORK_RESTART_PREPARED", "ENDLESS_CREATE_CART_RESTART_PREPARED",)
     if phase == "B" and scenario.create:
@@ -1170,17 +1280,28 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     print(f"Preparing {label}: {scenario.description}", flush=True)
     env = scenario_env(scenario, "A" if scenario.cold_restart else "")
 
+    if scenario.id.startswith("train-restart-"):
+        import train_restart
+        train_restart.run(target, int(scenario.id.rsplit("-", 1)[1]))
+        return
+    if scenario.id == "weather-compare":
+        import weather_compare
+        weather_compare.run(True)
+        weather_compare.run(False)
+        return
+    # Gradle run tasks build their own classes. The server must report ready
+    # before the client launches, so there is no concurrent initial compilation.
     if scenario.integrated_rejoin:
         prepare_integrated_client(root / module, module, scenario)
-        compile_cmd = command(root, f":{module}:classes")
-        subprocess.run(compile_cmd, cwd=root, env=env, check=True, timeout=max(timeout, 600))
+        if scenario.id == "c2chunk-probe":
+            config = root / module / "run/live-rejoin/client/config/c2chunk.json"
+            config.write_text(json.dumps(dict(enabled=True, version="0.0.6",
+                                              minWorldHeight=-128, maxWorldHeight=384)))
         run_integrated_rejoin(root, target, module, scenario, timeout, env)
         return
 
     prepare_server(root / module, scenario)
     prepare_client(root / module, module, scenario)
-    compile_cmd = command(root, f":{module}:classes")
-    subprocess.run(compile_cmd, cwd=root, env=env, check=True, timeout=max(timeout, 600))
 
     if not scenario.cold_restart:
         try:
@@ -1206,12 +1327,12 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     # from a virgin server/client directory just like ordinary live scenarios.
     phase_a_markers = cold_restart_server_markers(scenario, "A")
     try:
-        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers)
+        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers, scenario.required_client_markers)
     except TransientPreLoginFailure as first_error:
         print(f"{label}/phase-A: transient pre-login transport failure; retrying once: {first_error}", flush=True)
         prepare_server(root / module, scenario)
         prepare_client(root / module, module, scenario)
-        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers)
+        run_live_session(root, target, module, scenario, timeout, env, phase_a_markers, scenario.required_client_markers)
 
     if scenario.create:
         verify_missing_allocator_rejected(root, target, module, scenario, timeout)
@@ -1220,14 +1341,21 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
     # dedicated-server JVM. A pre-login transport retry must therefore preserve
     # the server directory and only reset the client.
     prepare_client(root / module, module, scenario)
+    if scenario.id == "c2chunk-cold-restart":
+        server_dir = root / module / "run/live-join/server"
+        saved = json.loads((server_dir / "live-join-world/c2chunk_world.json").read_text())
+        if (saved["minWorldHeight"], saved["maxWorldHeight"]) != (-192, 448):
+            raise RuntimeError("Expected C2Chunk to persist the 40-section world layout")
+        # The original world and client retain their terrain layout.
+        configure_c2(server_dir, -128, 384)
     phase_b_env = scenario_env(scenario, "B")
     phase_b_markers = cold_restart_server_markers(scenario, "B")
     try:
-        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers)
+        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers, scenario.required_client_markers)
     except TransientPreLoginFailure as first_error:
         print(f"{label}/phase-B: transient pre-login transport failure; retrying once: {first_error}", flush=True)
         prepare_client(root / module, module, scenario)
-        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers)
+        run_live_session(root, target, module, scenario, timeout, phase_b_env, phase_b_markers, scenario.required_client_markers)
 
 
 def run_scenario(root: Path, target: str, module: str, scenario: Scenario, timeout: int) -> None:
@@ -1255,12 +1383,15 @@ def run_scenario(root: Path, target: str, module: str, scenario: Scenario, timeo
     finally:
         result["elapsed_seconds"] = round(time.monotonic() - started, 3)
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        # Preserve diagnostics before the next scenario recreates its run dirs.
-        for role in ("client", "server"):
-            source = root / module / "run" / "live-join" / role
-            for folder in ("logs", "crash-reports"):
-                if (source / folder).is_dir():
-                    shutil.copytree(source / folder, evidence / role / folder, dirs_exist_ok=True)
+        # OutputPump already saved complete per-process logs. Copy the extra
+        # game debug logs only on failure and only from the current fixture.
+        if result["status"] == "fail":
+            base = "live-rejoin" if scenario.integrated_rejoin else "live-join"
+            for role in (("client",) if scenario.integrated_rejoin else ("client", "server")):
+                source = root / module / "run" / base / role
+                for folder in ("logs", "crash-reports"):
+                    if (source / folder).is_dir():
+                        shutil.copytree(source / folder, evidence / role / folder, dirs_exist_ok=True)
 
 
 def run_target(root: Path, target: str, timeout: int) -> None:

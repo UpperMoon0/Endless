@@ -1,0 +1,80 @@
+[
+  {
+    "target": "forge-1.20.1",
+    "backend": "embeddium",
+    "renderer": "embeddium"
+  },
+  {
+    "target": "forge-1.20.1",
+    "backend": "oculus",
+    "renderer": "embeddium"
+  },
+  {
+    "target": "forge-1.20.1",
+    "backend": "oculus-1.7.0",
+    "renderer": "embeddium",
+    "oculus_pin": "vVuYfukI"
+  },
+  {
+    "target": "fabric-1.20.1",
+    "backend": "embeddium",
+    "renderer": "embeddium"
+  },
+  {
+    "target": "fabric-1.20.1",
+    "backend": "sodium",
+    "renderer": "sodium"
+  },
+  {
+    "target": "fabric-1.20.1",
+    "backend": "iris",
+    "renderer": "sodium"
+  },
+  {
+    "target": "fabric-1.21.1",
+    "backend": "sodium",
+    "renderer": "sodium"
+  },
+  {
+    "target": "fabric-1.21.1",
+    "backend": "sodium-0.8",
+    "renderer": "sodium",
+    "pin": "SMxNOGZ6"
+  },
+  {
+    "target": "fabric-1.21.1",
+    "backend": "iris",
+    "renderer": "sodium"
+  },
+  {
+    "target": "neoforge-1.21.1",
+    "backend": "embeddium",
+    "renderer": "embeddium"
+  },
+  {
+    "target": "neoforge-1.21.1",
+    "backend": "sodium",
+    "renderer": "sodium"
+  },
+  {
+    "target": "neoforge-1.21.1",
+    "backend": "iris",
+    "renderer": "sodium"
+  },
+  {
+    "target": "neoforge-1.21.1",
+    "backend": "sodium-0.8",
+    "renderer": "sodium",
+    "pin": "uMOpc5uV"
+  },
+  {
+    "target": "neoforge-26.1.2",
+    "backend": "sodium",
+    "renderer": "sodium"
+  },
+  {
+    "target": "neoforge-26.1.2",
+    "backend": "iris",
+    "renderer": "sodium"
+  }
+]

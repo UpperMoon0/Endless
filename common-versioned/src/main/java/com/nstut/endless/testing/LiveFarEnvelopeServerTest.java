@@ -75,6 +75,8 @@ public final class LiveFarEnvelopeServerTest {
     }
 
     private static void prepare(ServerLevel level) {
+        verifyRejectedWrite(level, lowerBlock().below(), lowerBlock());
+        verifyRejectedWrite(level, upperBlock().above(), upperBlock());
         require(level.setBlock(lowerBlock(), Blocks.DIAMOND_BLOCK.defaultBlockState(), 3), "lower far block write failed");
         require(level.setBlock(upperBlock(), Blocks.EMERALD_BLOCK.defaultBlockState(), 3), "upper far block write failed");
         require(level.setBlock(lowerPoi(), Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD), 3),
@@ -102,6 +104,19 @@ public final class LiveFarEnvelopeServerTest {
         boolean found = level.getPoiManager().findClosest(
             holder -> holder.is(PoiTypes.HOME), pos, 1, PoiManager.Occupancy.ANY).filter(pos::equals).isPresent();
         require(found, edge + " far-envelope POI was not registered/searchable");
+    }
+
+    private static void verifyRejectedWrite(ServerLevel level, BlockPos outside, BlockPos edge) {
+        // BlockPos.asLong retains only 12 Y bits. Check both the adjacent edge
+        // and its in-range alias before and after an attempted out-of-range edit.
+        BlockPos alias = BlockPos.of(outside.asLong());
+        var beforeAlias = level.getBlockState(alias);
+        var beforeEdge = level.getBlockState(edge);
+        require(level.isOutsideBuildHeight(outside), "accepted invalid height " + outside);
+        require(!level.setBlock(outside, Blocks.GOLD_BLOCK.defaultBlockState(), 3),
+            "out-of-range placement succeeded at " + outside);
+        require(level.getBlockState(alias).equals(beforeAlias) && level.getBlockState(edge).equals(beforeEdge),
+            "out-of-range write changed a valid block at " + alias + " or " + edge);
     }
 
     private static BlockPos lowerBlock() { return new BlockPos(0, -8_000_000, 8); }

@@ -6,6 +6,8 @@ import com.nstut.endless.vertical.EndlessVerticalEngine;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.world.cloned.ClonedChunkSectionCache;
+import me.jellysquid.mods.sodium.client.world.cloned.ClonedChunkSection;
+import com.nstut.endless.compat.EmbeddiumSections;
 import net.minecraft.client.*;
 import net.minecraft.core.*;
 import net.minecraft.world.level.*;
@@ -26,12 +28,14 @@ import java.util.concurrent.CompletableFuture;
 /** Development-only copy-world fixture using the same framebuffer path as Tidal Terror. */
 @Mod.EventBusSubscriber(modid = "endless", value = Dist.CLIENT)
 public final class EmbeddiumShaderPreview {
+    private static final com.nstut.endless.testing.renderer.PreviewRejoin REJOIN =
+        new com.nstut.endless.testing.renderer.PreviewRejoin();
     private static final Minecraft MC = Minecraft.getInstance();
     private static final boolean ARMED = Boolean.getBoolean("endless.shaderPreview")
         || Files.isRegularFile(MC.gameDirectory.toPath().resolve("endless-preview-request.json"));
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final long START = System.nanoTime();
-    private static final int[] HEIGHTS = {-80, 320, 512, 1_000_000, -1_000_000};
+    private static final int[] HEIGHTS = {-80, 320, 512, 1_000_000, -1_000_000, 192};
     private static JsonObject request;
     private static Path out;
     private static JsonArray shots;
@@ -89,6 +93,7 @@ public final class EmbeddiumShaderPreview {
                         new WorldOptions(0x5EEDL, true, false), WorldPresets::createNormalWorldDimensions);
                 } else MC.createWorldOpenFlows().loadLevel(null, world);
             }
+            if (REJOIN.waiting(MC)) return;
             if (MC.level == null || MC.player == null || MC.getSingleplayerServer() == null) return;
             if (MC.screen != null) MC.setScreen(null);
             if (!prepared) {
@@ -106,6 +111,7 @@ public final class EmbeddiumShaderPreview {
                     level.setDayTime(6000);
                     level.setWeatherParameters(0, 6000, false, false);
                     for (int y : HEIGHTS) {
+                        if (y == 192 && level != server.overworld()) continue;
                         level.getChunk(4, 4);
                         for (int x = 62; x <= 70; x++) for (int z = 62; z <= 70; z++) {
                             level.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.SMOOTH_STONE.defaultBlockState());
@@ -115,6 +121,15 @@ public final class EmbeddiumShaderPreview {
                         level.setBlockAndUpdate(new BlockPos(66, y + 1, 67), Blocks.CHEST.defaultBlockState());
                         level.setBlockAndUpdate(new BlockPos(65, y + 1, 66), Blocks.STONE_SLAB.defaultBlockState());
                         level.setBlockAndUpdate(new BlockPos(66, y + 2, 66), Blocks.DIAMOND_BLOCK.defaultBlockState());
+                        if (y == 192) continue;
+                        // Contain a real fluid source away from the light probes.
+                        BlockPos pool = new BlockPos(68, y + 1, 68);
+                        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL)
+                            level.setBlockAndUpdate(pool.relative(side), Blocks.STONE.defaultBlockState());
+                        // Keep the source visible but out of the precipitation heightmap.
+                        // Biome freezing can otherwise replace exposed water between captures.
+                        level.setBlockAndUpdate(pool.above(2), Blocks.GLASS.defaultBlockState());
+                        level.setBlockAndUpdate(pool, Blocks.WATER.defaultBlockState());
                         var vertical = EndlessVerticalEngine.world(level);
                         BlockPos emitter = new BlockPos(66, y + 1, 66);
                         BlockPos[] samples = {emitter, emitter.east(), emitter.north(), emitter.south(), emitter.west(), emitter.offset(4, 0, 0)};
@@ -146,6 +161,8 @@ public final class EmbeddiumShaderPreview {
                 MC.stop();
                 return;
             }
+            if (cameraAt == 0 && shots.get(index).getAsJsonObject().get("name").getAsString().equals("fixture-return")
+                    && REJOIN.start(MC, request.get("world").getAsString())) return;
             if (cameraAt == 0) {
                 JsonObject shot = shots.get(index).getAsJsonObject();
                 Vec3 eye = vector(shot.getAsJsonArray("eye"));
@@ -294,21 +311,30 @@ public final class EmbeddiumShaderPreview {
             }
             Map<String, Object> record = new LinkedHashMap<>();
             record.put("file", shot.get("name").getAsString() + ".png");
+            if (shot.get("name").getAsString().equals("fixture-return")) {
+                if (!REJOIN.resumed() || !(MC.level.getBlockEntity(new BlockPos(66, 321, 67))
+                        instanceof net.minecraft.world.level.block.entity.ChestBlockEntity))
+                    throw new IllegalStateException("Sparse chest missing after native renderer rejoin");
+                record.put("sameJvmRejoin", true);
+            }
             record.put("dimension", MC.level.dimension().location().toString());
             record.put("managerLifecycle", lifecycleVerified ? "old manager/cache replaced; workers stopped; GPU resources released" : "not requested");
             record.put("camera", eye.toString()); record.put("shadersActive", shaders); record.put("shaderPack", pack);
             record.put("shaderPipeline", pipelineName);
+            if (embeddium) record.put("rendererVersion", ModList.get().getModContainerById("embeddium")
+                .orElseThrow().getModInfo().getVersion().toString());
             record.put("embeddium", embeddium); record.put("oculus", ModList.get().isLoaded("oculus"));
             record.put("oculusVersion", ModList.get().getModContainerById("oculus")
                 .map(mod -> mod.getModInfo().getVersion().toString()).orElse("absent"));
             if (shot.has("fixtureY")) record.put("fixtureY", shot.get("fixtureY").getAsInt());
-            if (embeddium && shot.has("fixtureY") && !(shot.has("edit") && shot.get("edit").getAsBoolean())) {
+            if (embeddium && shot.has("fixtureY") && shot.get("fixtureY").getAsInt() != 192 && !(shot.has("edit") && shot.get("edit").getAsBoolean())) {
                 record.put("nativeRegressionMeasurements", EmbeddiumCompatibilityRegression.measurements());
                 record.put("compatibilityRegressions", "native initial/dynamic sort, crack aliases/removal, complete mesh output, unload/cancel/late upload"
                     + (MC.level.dimensionType().hasSkyLight() ? ", dense roof edits" : ", no-skylight dimension skip")
                     + (MC.level.dimensionType().hasSkyLight() && shot.get("fixtureY").getAsInt() >= 320 ? ", distant sky page/removal and snapshot halo" : ""));
             }
             if (shot.get("name").getAsString().equals("fixture-512")) {
+                record.put("denseCloneComparison", denseCloneComparison());
                 var times = denseWorkTimes.stream().sorted().toList();
                 record.put("denseEditWorkload", Map.of("frames", denseWorkFrames, "edits", denseWorkFrames * 64,
                     "dirtyNotifications", denseWorkFrames * (64 * 17 + 1),
@@ -334,12 +360,16 @@ public final class EmbeddiumShaderPreview {
                 if (colors.size() < 16) throw new IllegalStateException("Framebuffer is blank or lacks fixture detail");
                 record.put("sampledColors", colors.size());
                 if (!shaders && shot.has("fixtureY")) {
-                    int markerPixels = 0;
+                    int markerPixels = 0, chestPixels = 0;
                     boolean edited = shot.has("edit") && shot.get("edit").getAsBoolean();
                     for (int y = image.getHeight() / 4; y < image.getHeight() * 3 / 4; y += 2) {
                         for (int x = image.getWidth() / 4; x < image.getWidth() * 3 / 4; x += 2) {
                             int pixel = image.getPixelRGBA(x, y);
                             int red = pixel & 255, green = (pixel >> 8) & 255, blue = (pixel >> 16) & 255;
+                            // At 640x360 the chest projects left of the marker. Exclude
+                            // the glowstone and compare against the chest removal frame.
+                            if (x >= 292 && x < 314 && y >= 166 && y < 194 && red > 80
+                                    && green > 40 && red > green * 1.25 && green > blue * 1.45) chestPixels++;
                             if (green >= 40 && green > red * 1.3
                                 && (edited ? green > blue * 1.3 : green >= blue && blue > red * 1.3)) markerPixels++;
                         }
@@ -349,6 +379,7 @@ public final class EmbeddiumShaderPreview {
                         throw new IllegalStateException("Native framebuffer omitted the colored fixture marker");
                     }
                     record.put("markerPixels", markerPixels);
+                    record.put("chestPixels", chestPixels);
                 }
                 image.writeToFile(out.resolve((String) record.get("file")));
                 record.put("width", image.getWidth()); record.put("height", image.getHeight());
@@ -371,6 +402,57 @@ public final class EmbeddiumShaderPreview {
             return allocations;
         }
         return null;
+    }
+
+    private static volatile ClonedChunkSection denseSink;
+
+    // Same loaded palette, light hooks and native constructor on both sides.
+    // Alternate order to balance compilation, GC and CPU frequency drift.
+    private static Map<String, Object> denseCloneComparison() {
+        BlockPos pos = new BlockPos(66, 300, 66);
+        var chunk = MC.level.getChunk(4, 4);
+        var original = chunk.getBlockState(pos);
+        var ratios = new ArrayList<Double>();
+        var direct = new ArrayList<Long>();
+        var adapted = new ArrayList<Long>();
+        try {
+            chunk.setBlockState(pos, Blocks.STONE.defaultBlockState(), false);
+            for (int pair = 0; pair < 32; pair++) {
+                long first = cloneBatch(pair % 2 == 0);
+                long second = cloneBatch(pair % 2 != 0);
+                if (pair < 12) continue;
+                long nativeNs = pair % 2 == 0 ? second : first;
+                long adapterNs = pair % 2 == 0 ? first : second;
+                ratios.add((double) adapterNs / nativeNs);
+                direct.add(nativeNs / 128);
+                adapted.add(adapterNs / 128);
+            }
+        } finally {
+            denseSink = null;
+            chunk.setBlockState(pos, original, false);
+        }
+        Collections.sort(ratios);
+        Collections.sort(direct);
+        Collections.sort(adapted);
+        return Map.of("pairs", ratios.size(), "clonesPerBatch", 128,
+            "nativeNs", direct.get(10), "adapterNs", adapted.get(10),
+            "medianRatio", (ratios.get(9) + ratios.get(10)) / 2);
+    }
+
+    private static long cloneBatch(boolean adapter) {
+        long start = System.nanoTime();
+        for (int i = 0; i < 128; i++) {
+            var chunk = MC.level.getChunk(4, 4);
+            var pos = SectionPos.of(4, 18, 4);
+            var section = adapter ? EmbeddiumSections.get(MC.level, chunk, 18)
+                : chunk.getSections()[MC.level.getSectionIndexFromSectionY(18)];
+            if (adapter) EmbeddiumSections.prepareBlockEntities(chunk, section, pos);
+            denseSink = new ClonedChunkSection(MC.level, chunk, section, pos);
+        }
+        long elapsed = System.nanoTime() - start;
+        if (!denseSink.getBlockData().get(2, 12, 2).is(Blocks.STONE))
+            throw new IllegalStateException("Dense clone lost the test block");
+        return elapsed;
     }
 
     private static void denseEditFrame() {
@@ -445,6 +527,10 @@ public final class EmbeddiumShaderPreview {
         if (edited && MC.level.getChunk(4, 4).getBlockEntities().containsKey(chest)) {
             throw new IllegalStateException("Removed chest retained in client chunk map");
         }
+        if (y == 192) return; // Native dense palette, chest and framebuffer checked above.
+        if (!clone.getBlockData().get(4, 1, 4).getFluidState().isSource())
+            throw new IllegalStateException("Missing fluid source at " + y + " snapshot="
+                + clone.getBlockData().get(4, 1, 4) + " client=" + MC.level.getBlockState(new BlockPos(68, y + 1, 68)));
         var light = clone.getLightArray(LightLayer.BLOCK);
         for (int i = 0; i < samples.length; i++) {
             BlockPos pos = samples[i];

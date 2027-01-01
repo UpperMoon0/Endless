@@ -163,7 +163,7 @@ def main() -> None:
         return
     command = [str(ROOT / ('gradlew.bat' if os.name == 'nt' else 'gradlew')),
                ':' + args.target + ':runShaderPreviewClient', '-PshaderPreview',
-               '--no-daemon', '--stacktrace', '--console=plain', '-Dorg.gradle.jvmargs=-Xmx1536m', '-Dorg.gradle.workers.max=2']
+               '--no-daemon', '-Dfabric.loom.ci=true', '--stacktrace', '--console=plain', '-Dorg.gradle.jvmargs=-Xmx1536m', '-Dorg.gradle.workers.max=2']
     if args.oculus:
         command.append('-PpreviewOculus')
         if args.oculus_pin:

@@ -37,9 +37,18 @@ These are the exact 15 workflow lanes, not a blanket certification of renderer f
 The live matrix contains **61 required cells**, including two active bearing cases, eight two-JVM train cases, a weather comparison and NeoForge FTB and AE2 restart cells and C2Chunk and map rejoin cells, 18 Fabric/Forge 1.20.1 cells, four Create compatibility/cold-restart cells, eleven native Create gameplay cells, two survival player-workflow cells, two train-workflow cells, three port-runtime cells for Fabric 1.21.1 / NeoForge 1.21.1 / NeoForge 26.1.2, and six same-JVM rejoin cells across all three modern targets. The rejoin pair per modern target covers both the migrated 254-section legacy dense layout at Y=1,000,000 and the exact fresh full-envelope regression at Y=6,000,000 with render distance 12. Each rejoin creates the world, installs multiple vanilla block-entity types, saves and shuts down the integrated server, waits for the exact server thread to release the world lock, reopens the same save in the same client JVM, and requires every block entity to appear in a completed render section without interaction. Block-entity evidence uses full XYZ coordinates rather than vanilla's packed `BlockPos.asLong()` representation. The dense canary must also survive and render again.
 
 The harness launches graphical clients itself. Linux uses `xvfb-run` when `DISPLAY` is absent. On Windows, a service-session runner discovers the active logged-in desktop and launches the self-driving client there with Windows session APIs; no keyboard, mouse, menu navigation, or manual client launch is part of the test. The scenario list in `tools/live_join_test.py` generates both the CI matrix and the receipt requirements, preventing the gate from silently omitting a new scenario.
-Missing, extra and stale receipts fail verification. Cases run serially in a
-single isolated workspace because they reuse world directories and ports.
-The runner collects independent case failures within each matrix.
+Jenkins validates and packages once, then schedules eight independently admitted workers. Run
+`python tools/jenkins.py plan --workers 8` to inspect the assignments. Each worker runs
+`python tools/jenkins.py shard --workers 8 --index N` in its own clean checkout, where N is
+zero-based. A worker reuses one loopback port and runs its cases sequentially. The plan
+groups by loader to limit dependency setup. Each restart pair, control and native assertion
+stays with its case. Scheduling weights are estimates and do not change test timeouts.
+
+Jenkins cancels sibling workers on failure. Standalone `live` and `render` runs still collect
+independent failures. The collector checks the commit, worker assignment, all 61 live results,
+15 unique pinned renderer receipts and eight captures each before bundling the validated jars.
+Only receipts and jars move to the collector. Each worker archives its own logs and captures.
+Successful cases retain process logs. Failed cases also retain extra game diagnostics.
 
 ## Compatibility investigations
 

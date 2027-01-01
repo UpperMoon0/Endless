@@ -579,6 +579,11 @@ LIVE_CASES += (("fabric-1.20.1", "weather-compare"),)
 SCENARIOS.append(replace(next(s for s in SCENARIOS if s.id == "cold-restart"),
                          id="active-bearing", description="Moving bearing ticket eviction and restart", server_port=25591))
 LIVE_CASES += (("forge-1.20.1", "active-bearing"), ("neoforge-1.21.1", "active-bearing"))
+# The Jenkins worker leases one loopback port for its serial lane, including
+# train, weather and restart subprocesses. Integrated clients do not bind it.
+if "ENDLESS_CI_PORT" in os.environ:
+    SCENARIOS = [replace(s, server_port=int(os.environ["ENDLESS_CI_PORT"])) if s.server_port else s
+                 for s in SCENARIOS]
 SCENARIO_BY_ID = {scenario.id: scenario for scenario in SCENARIOS}
 
 
@@ -806,7 +811,8 @@ def command(root: Path, task: str) -> list[str]:
         task,
         "--no-daemon",
         "--console=plain",
-        "--max-workers=4",
+        "--max-workers=2",
+        "-Dfabric.loom.ci=true",
         "-Dorg.gradle.jvmargs=-Xmx2048m",
     ]
 
@@ -1243,21 +1249,19 @@ def _run_scenario(root: Path, target: str, module: str, scenario: Scenario, time
         weather_compare.run(True)
         weather_compare.run(False)
         return
+    # Gradle run tasks build their own classes. The server must report ready
+    # before the client launches, so there is no concurrent initial compilation.
     if scenario.integrated_rejoin:
         prepare_integrated_client(root / module, module, scenario)
         if scenario.id == "c2chunk-probe":
             config = root / module / "run/live-rejoin/client/config/c2chunk.json"
             config.write_text(json.dumps(dict(enabled=True, version="0.0.6",
                                               minWorldHeight=-128, maxWorldHeight=384)))
-        compile_cmd = command(root, f":{module}:classes")
-        subprocess.run(compile_cmd, cwd=root, env=env, check=True, timeout=max(timeout, 600))
         run_integrated_rejoin(root, target, module, scenario, timeout, env)
         return
 
     prepare_server(root / module, scenario)
     prepare_client(root / module, module, scenario)
-    compile_cmd = command(root, f":{module}:classes")
-    subprocess.run(compile_cmd, cwd=root, env=env, check=True, timeout=max(timeout, 600))
 
     if not scenario.cold_restart:
         try:
@@ -1332,12 +1336,15 @@ def run_scenario(root: Path, target: str, module: str, scenario: Scenario, timeo
     finally:
         result["elapsed_seconds"] = round(time.monotonic() - started, 3)
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        # Preserve diagnostics before the next scenario recreates its run dirs.
-        for role in ("client", "server"):
-            source = root / module / "run" / "live-join" / role
-            for folder in ("logs", "crash-reports"):
-                if (source / folder).is_dir():
-                    shutil.copytree(source / folder, evidence / role / folder, dirs_exist_ok=True)
+        # OutputPump already saved complete per-process logs. Copy the extra
+        # game debug logs only on failure and only from the current fixture.
+        if result["status"] == "fail":
+            base = "live-rejoin" if scenario.integrated_rejoin else "live-join"
+            for role in (("client",) if scenario.integrated_rejoin else ("client", "server")):
+                source = root / module / "run" / base / role
+                for folder in ("logs", "crash-reports"):
+                    if (source / folder).is_dir():
+                        shutil.copytree(source / folder, evidence / role / folder, dirs_exist_ok=True)
 
 
 def run_target(root: Path, target: str, timeout: int) -> None:
